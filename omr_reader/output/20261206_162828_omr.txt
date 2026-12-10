@@ -1,0 +1,16 @@
+========================================================================
+REPORTE DE LECTURA OMR
+========================================================================
+Estado de validación : INVALIDA
+Motivo               : archivo_no_encontrado
+Detalle              : No fue posible cargar una imagen válida para lectura OMR.
+------------------------------------------------------------------------
+METADATOS DEL EXAMEN
+Título               : Evaluación Trimestral de Ciencias
+Tipo / Grado / Secc. : Parcial | 3° Sec. | A
+Fecha                : N/A
+Modo calibración     : No
+QR en diseño         : Sí
+------------------------------------------------------------------------
+DIAGNÓSTICO DE CAPTURA
+========================================================================

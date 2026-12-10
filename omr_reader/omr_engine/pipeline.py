@@ -1,0 +1,121 @@
+"""Función pura `read_sheet` reutilizable tanto en CLI local como en backend web."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional, Union
+
+import numpy as np
+
+from .bubbles import read_bubbles_and_grade
+from .debug_overlay import render_debug_overlay, render_failure_overlay
+from .fiducials import detect_and_warp
+from .manifest import load_answer_key, load_manifest
+from .models import OMRConfig, SheetReadResult
+from .quality import assess_image_quality, load_image
+
+
+def read_sheet(
+    image: Union[np.ndarray, str, Path],
+    manifest: Union[dict[str, Any], str, Path],
+    answer_key: Optional[Union[dict[str, Any], str, Path]] = None,
+    config: Optional[OMRConfig] = None,
+    return_debug_image: bool = False,
+) -> SheetReadResult:
+    """Lee y valida una hoja de respuestas OMR sin efectos secundarios en disco.
+
+    Args:
+        image: Matriz BGR de OpenCV o ruta a la imagen capturada.
+        manifest: Diccionario o ruta a `layout_manifest.json`.
+        answer_key: Diccionario o ruta opcional a clave externa de respuestas.
+        config: Parámetros calibrables de `OMRConfig`.
+        return_debug_image: Si es True, incluye `debug_image` (1500x2000 px si es válida).
+    """
+    cfg = config or OMRConfig()
+    manifest_data = load_manifest(manifest)
+    parsed_key = load_answer_key(answer_key)
+
+    canvas_w = int(manifest_data["canvas_normalizado"]["width"])
+    canvas_h = int(manifest_data["canvas_normalizado"]["height"])
+    total_preguntas = len(manifest_data["preguntas"])
+
+    base_meta: dict[str, Any] = {
+        "examen": manifest_data.get("metadatos", {}),
+        "canvas_normalizado": {"width": canvas_w, "height": canvas_h},
+        "radio_burbuja_px": manifest_data["radio_burbuja_px"],
+        "qr_requerido": False,
+        "procesado_en": datetime.now(timezone.utc).isoformat(),
+    }
+
+    img, load_err = load_image(image)
+    if img is None:
+        return SheetReadResult(
+            valida=False,
+            motivo=load_err or "imagen_ilegible",
+            detalle="No fue posible cargar una imagen válida para lectura OMR.",
+            metadatos=base_meta,
+            fiduciales=None,
+            total_preguntas=total_preguntas,
+        )
+
+    ok_quality, q_motivo, q_detalle, q_diag = assess_image_quality(img, cfg)
+    base_meta["calidad_imagen"] = q_diag
+    if not ok_quality:
+        invalid_res = SheetReadResult(
+            valida=False,
+            motivo=q_motivo,
+            detalle=q_detalle,
+            metadatos=base_meta,
+            fiduciales=None,
+            total_preguntas=total_preguntas,
+        )
+        if return_debug_image:
+            invalid_res.debug_image = render_failure_overlay(img, invalid_res, [])
+        return invalid_res
+
+    fid_res = detect_and_warp(img, canvas_w, canvas_h, cfg)
+    if not fid_res.ok or fid_res.warped_image is None:
+        invalid_res = SheetReadResult(
+            valida=False,
+            motivo=fid_res.motivo or "marcadores_no_detectados",
+            detalle=fid_res.detalle,
+            metadatos=base_meta,
+            fiduciales=None,
+            total_preguntas=total_preguntas,
+        )
+        if return_debug_image:
+            invalid_res.debug_image = render_failure_overlay(
+                img, invalid_res, fid_res.candidates_debug
+            )
+        return invalid_res
+
+    readings, calificacion, empty_baseline = read_bubbles_and_grade(
+        fid_res.warped_image, manifest_data, parsed_key, cfg
+    )
+
+    base_meta["rotacion_grados"] = fid_res.rotation_deg
+    base_meta["orientacion_cuadrante_grados"] = fid_res.orientation_quadrant_deg
+    base_meta["linea_base_vacia"] = empty_baseline
+
+    fiduciales_dict = {
+        cid: info.to_dict() for cid, info in fid_res.corners.items()
+    }
+
+    result = SheetReadResult(
+        valida=True,
+        motivo=None,
+        detalle=None,
+        metadatos=base_meta,
+        fiduciales=fiduciales_dict,
+        total_preguntas=len(readings),
+        respuestas=readings,
+        calificacion=calificacion,
+    )
+
+    if return_debug_image:
+        result.debug_image = render_debug_overlay(
+            fid_res.warped_image, result, manifest_data, cfg
+        )
+
+    return result

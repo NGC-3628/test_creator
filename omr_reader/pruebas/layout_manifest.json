@@ -1,0 +1,1609 @@
+{
+  "metadatos": {
+    "titulo": "Evaluación Trimestral de Ciencias",
+    "tipo_examen": "Parcial",
+    "grado": "3° Sec.",
+    "seccion": "A",
+    "fecha": "",
+    "modo_calibracion": false,
+    "incluir_qr": true,
+    "qr_contenido": "",
+    "version_esquema": "1.0.0",
+    "generado_en": "2026-12-06T16:50:00.000Z"
+  },
+  "canvas_normalizado": {
+    "width": 1500,
+    "height": 2000
+  },
+  "radio_burbuja_px": 18.27,
+  "total_preguntas": 53,
+  "geometria": {
+    "formato_hoja": "LETTER",
+    "hoja_mm": {
+      "width": 215.9,
+      "height": 279.4
+    },
+    "margen_seguridad_mm": 10.0,
+    "referencia_roi": "centros_fiduciales",
+    "roi_mm": {
+      "x": 16.0,
+      "y": 16.0,
+      "width": 183.9,
+      "height": 247.4
+    },
+    "escala_px_por_mm": {
+      "x": 8.16,
+      "y": 8.08
+    },
+    "radio_burbuja_mm": 2.25,
+    "radio_burbuja_xy_px": {
+      "rx": 18.35,
+      "ry": 18.19
+    },
+    "espaciado_burbujas_mm": 7.5,
+    "fiduciales_mm": {
+      "TL": {
+        "tipo": "marco_hueco_orientacion",
+        "rect_mm": {
+          "x": 10.0,
+          "y": 10.0,
+          "width": 12.0,
+          "height": 12.0
+        },
+        "centro_mm": [
+          16.0,
+          16.0
+        ],
+        "hueco_blanco_mm": {
+          "x": 13.5,
+          "y": 13.5,
+          "width": 5.0,
+          "height": 5.0
+        }
+      },
+      "TR": {
+        "tipo": "cuadrado_solido",
+        "rect_mm": {
+          "x": 193.9,
+          "y": 10.0,
+          "width": 12.0,
+          "height": 12.0
+        },
+        "centro_mm": [
+          199.9,
+          16.0
+        ]
+      },
+      "BL": {
+        "tipo": "cuadrado_solido",
+        "rect_mm": {
+          "x": 10.0,
+          "y": 257.4,
+          "width": 12.0,
+          "height": 12.0
+        },
+        "centro_mm": [
+          16.0,
+          263.4
+        ]
+      },
+      "BR": {
+        "tipo": "cuadrado_solido",
+        "rect_mm": {
+          "x": 193.9,
+          "y": 257.4,
+          "width": 12.0,
+          "height": 12.0
+        },
+        "centro_mm": [
+          199.9,
+          263.4
+        ]
+      }
+    },
+    "encabezado_normalizado": {
+      "x": 81.57,
+      "y": 0.0,
+      "width": 1336.87,
+      "height": 320.0
+    },
+    "qr_normalizado": {
+      "x": 1173.74,
+      "y": 46.82,
+      "width": 228.38,
+      "height": 226.35
+    },
+    "cuadricula_normalizada": {
+      "x": 81.57,
+      "y": 360.0,
+      "width": 1336.87,
+      "height": 1580.0
+    }
+  },
+  "preguntas": [
+    {
+      "numero": 1,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          434.03
+        ],
+        "B": [
+          395.6,
+          434.03
+        ],
+        "C": [
+          456.77,
+          434.03
+        ],
+        "D": [
+          517.94,
+          434.03
+        ]
+      }
+    },
+    {
+      "numero": 2,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          485.08
+        ],
+        "B": [
+          395.6,
+          485.08
+        ],
+        "C": [
+          456.77,
+          485.08
+        ],
+        "D": [
+          517.94,
+          485.08
+        ]
+      }
+    },
+    {
+      "numero": 3,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          536.13
+        ],
+        "B": [
+          395.6,
+          536.13
+        ],
+        "C": [
+          456.77,
+          536.13
+        ],
+        "D": [
+          517.94,
+          536.13
+        ]
+      }
+    },
+    {
+      "numero": 4,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          587.18
+        ],
+        "B": [
+          395.6,
+          587.18
+        ],
+        "C": [
+          456.77,
+          587.18
+        ],
+        "D": [
+          517.94,
+          587.18
+        ]
+      }
+    },
+    {
+      "numero": 5,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          638.23
+        ],
+        "B": [
+          395.6,
+          638.23
+        ],
+        "C": [
+          456.77,
+          638.23
+        ],
+        "D": [
+          517.94,
+          638.23
+        ]
+      }
+    },
+    {
+      "numero": 6,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          689.28
+        ],
+        "B": [
+          395.6,
+          689.28
+        ],
+        "C": [
+          456.77,
+          689.28
+        ],
+        "D": [
+          517.94,
+          689.28
+        ]
+      }
+    },
+    {
+      "numero": 7,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          740.33
+        ],
+        "B": [
+          395.6,
+          740.33
+        ],
+        "C": [
+          456.77,
+          740.33
+        ],
+        "D": [
+          517.94,
+          740.33
+        ]
+      }
+    },
+    {
+      "numero": 8,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          791.38
+        ],
+        "B": [
+          395.6,
+          791.38
+        ],
+        "C": [
+          456.77,
+          791.38
+        ],
+        "D": [
+          517.94,
+          791.38
+        ]
+      }
+    },
+    {
+      "numero": 9,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          842.43
+        ],
+        "B": [
+          395.6,
+          842.43
+        ],
+        "C": [
+          456.77,
+          842.43
+        ],
+        "D": [
+          517.94,
+          842.43
+        ]
+      }
+    },
+    {
+      "numero": 10,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          893.48
+        ],
+        "B": [
+          395.6,
+          893.48
+        ],
+        "C": [
+          456.77,
+          893.48
+        ],
+        "D": [
+          517.94,
+          893.48
+        ]
+      }
+    },
+    {
+      "numero": 11,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          944.53
+        ],
+        "B": [
+          395.6,
+          944.53
+        ],
+        "C": [
+          456.77,
+          944.53
+        ],
+        "D": [
+          517.94,
+          944.53
+        ]
+      }
+    },
+    {
+      "numero": 12,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          995.58
+        ],
+        "B": [
+          395.6,
+          995.58
+        ],
+        "C": [
+          456.77,
+          995.58
+        ],
+        "D": [
+          517.94,
+          995.58
+        ]
+      }
+    },
+    {
+      "numero": 13,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1046.63
+        ],
+        "B": [
+          395.6,
+          1046.63
+        ],
+        "C": [
+          456.77,
+          1046.63
+        ],
+        "D": [
+          517.94,
+          1046.63
+        ]
+      }
+    },
+    {
+      "numero": 14,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1097.68
+        ],
+        "B": [
+          395.6,
+          1097.68
+        ],
+        "C": [
+          456.77,
+          1097.68
+        ],
+        "D": [
+          517.94,
+          1097.68
+        ]
+      }
+    },
+    {
+      "numero": 15,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1148.73
+        ],
+        "B": [
+          395.6,
+          1148.73
+        ],
+        "C": [
+          456.77,
+          1148.73
+        ],
+        "D": [
+          517.94,
+          1148.73
+        ]
+      }
+    },
+    {
+      "numero": 16,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1199.78
+        ],
+        "B": [
+          395.6,
+          1199.78
+        ],
+        "C": [
+          456.77,
+          1199.78
+        ],
+        "D": [
+          517.94,
+          1199.78
+        ]
+      }
+    },
+    {
+      "numero": 17,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1250.83
+        ],
+        "B": [
+          395.6,
+          1250.83
+        ],
+        "C": [
+          456.77,
+          1250.83
+        ],
+        "D": [
+          517.94,
+          1250.83
+        ]
+      }
+    },
+    {
+      "numero": 18,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1301.88
+        ],
+        "B": [
+          395.6,
+          1301.88
+        ],
+        "C": [
+          456.77,
+          1301.88
+        ],
+        "D": [
+          517.94,
+          1301.88
+        ]
+      }
+    },
+    {
+      "numero": 19,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1352.93
+        ],
+        "B": [
+          395.6,
+          1352.93
+        ],
+        "C": [
+          456.77,
+          1352.93
+        ],
+        "D": [
+          517.94,
+          1352.93
+        ]
+      }
+    },
+    {
+      "numero": 20,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1403.98
+        ],
+        "B": [
+          395.6,
+          1403.98
+        ],
+        "C": [
+          456.77,
+          1403.98
+        ],
+        "D": [
+          517.94,
+          1403.98
+        ]
+      }
+    },
+    {
+      "numero": 21,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1455.03
+        ],
+        "B": [
+          395.6,
+          1455.03
+        ],
+        "C": [
+          456.77,
+          1455.03
+        ],
+        "D": [
+          517.94,
+          1455.03
+        ]
+      }
+    },
+    {
+      "numero": 22,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1506.08
+        ],
+        "B": [
+          395.6,
+          1506.08
+        ],
+        "C": [
+          456.77,
+          1506.08
+        ],
+        "D": [
+          517.94,
+          1506.08
+        ]
+      }
+    },
+    {
+      "numero": 23,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1557.13
+        ],
+        "B": [
+          395.6,
+          1557.13
+        ],
+        "C": [
+          456.77,
+          1557.13
+        ],
+        "D": [
+          517.94,
+          1557.13
+        ]
+      }
+    },
+    {
+      "numero": 24,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1608.18
+        ],
+        "B": [
+          395.6,
+          1608.18
+        ],
+        "C": [
+          456.77,
+          1608.18
+        ],
+        "D": [
+          517.94,
+          1608.18
+        ]
+      }
+    },
+    {
+      "numero": 25,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1659.23
+        ],
+        "B": [
+          395.6,
+          1659.23
+        ],
+        "C": [
+          456.77,
+          1659.23
+        ],
+        "D": [
+          517.94,
+          1659.23
+        ]
+      }
+    },
+    {
+      "numero": 26,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1710.28
+        ],
+        "B": [
+          395.6,
+          1710.28
+        ],
+        "C": [
+          456.77,
+          1710.28
+        ],
+        "D": [
+          517.94,
+          1710.28
+        ]
+      }
+    },
+    {
+      "numero": 27,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1761.33
+        ],
+        "B": [
+          395.6,
+          1761.33
+        ],
+        "C": [
+          456.77,
+          1761.33
+        ],
+        "D": [
+          517.94,
+          1761.33
+        ]
+      }
+    },
+    {
+      "numero": 28,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1812.38
+        ],
+        "B": [
+          395.6,
+          1812.38
+        ],
+        "C": [
+          456.77,
+          1812.38
+        ],
+        "D": [
+          517.94,
+          1812.38
+        ]
+      }
+    },
+    {
+      "numero": 29,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1863.43
+        ],
+        "B": [
+          395.6,
+          1863.43
+        ],
+        "C": [
+          456.77,
+          1863.43
+        ],
+        "D": [
+          517.94,
+          1863.43
+        ]
+      }
+    },
+    {
+      "numero": 30,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          334.42,
+          1914.48
+        ],
+        "B": [
+          395.6,
+          1914.48
+        ],
+        "C": [
+          456.77,
+          1914.48
+        ],
+        "D": [
+          517.94,
+          1914.48
+        ]
+      }
+    },
+    {
+      "numero": 31,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          434.03
+        ],
+        "B": [
+          1128.87,
+          434.03
+        ],
+        "C": [
+          1190.05,
+          434.03
+        ],
+        "D": [
+          1251.22,
+          434.03
+        ]
+      }
+    },
+    {
+      "numero": 32,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          485.08
+        ],
+        "B": [
+          1128.87,
+          485.08
+        ],
+        "C": [
+          1190.05,
+          485.08
+        ],
+        "D": [
+          1251.22,
+          485.08
+        ]
+      }
+    },
+    {
+      "numero": 33,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          536.13
+        ],
+        "B": [
+          1128.87,
+          536.13
+        ],
+        "C": [
+          1190.05,
+          536.13
+        ],
+        "D": [
+          1251.22,
+          536.13
+        ]
+      }
+    },
+    {
+      "numero": 34,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          587.18
+        ],
+        "B": [
+          1128.87,
+          587.18
+        ],
+        "C": [
+          1190.05,
+          587.18
+        ],
+        "D": [
+          1251.22,
+          587.18
+        ]
+      }
+    },
+    {
+      "numero": 35,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          638.23
+        ],
+        "B": [
+          1128.87,
+          638.23
+        ],
+        "C": [
+          1190.05,
+          638.23
+        ],
+        "D": [
+          1251.22,
+          638.23
+        ]
+      }
+    },
+    {
+      "numero": 36,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          689.28
+        ],
+        "B": [
+          1128.87,
+          689.28
+        ],
+        "C": [
+          1190.05,
+          689.28
+        ],
+        "D": [
+          1251.22,
+          689.28
+        ]
+      }
+    },
+    {
+      "numero": 37,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          740.33
+        ],
+        "B": [
+          1128.87,
+          740.33
+        ],
+        "C": [
+          1190.05,
+          740.33
+        ],
+        "D": [
+          1251.22,
+          740.33
+        ]
+      }
+    },
+    {
+      "numero": 38,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          791.38
+        ],
+        "B": [
+          1128.87,
+          791.38
+        ],
+        "C": [
+          1190.05,
+          791.38
+        ],
+        "D": [
+          1251.22,
+          791.38
+        ]
+      }
+    },
+    {
+      "numero": 39,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          842.43
+        ],
+        "B": [
+          1128.87,
+          842.43
+        ],
+        "C": [
+          1190.05,
+          842.43
+        ],
+        "D": [
+          1251.22,
+          842.43
+        ]
+      }
+    },
+    {
+      "numero": 40,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          893.48
+        ],
+        "B": [
+          1128.87,
+          893.48
+        ],
+        "C": [
+          1190.05,
+          893.48
+        ],
+        "D": [
+          1251.22,
+          893.48
+        ]
+      }
+    },
+    {
+      "numero": 41,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          944.53
+        ],
+        "B": [
+          1128.87,
+          944.53
+        ],
+        "C": [
+          1190.05,
+          944.53
+        ],
+        "D": [
+          1251.22,
+          944.53
+        ]
+      }
+    },
+    {
+      "numero": 42,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          995.58
+        ],
+        "B": [
+          1128.87,
+          995.58
+        ],
+        "C": [
+          1190.05,
+          995.58
+        ],
+        "D": [
+          1251.22,
+          995.58
+        ]
+      }
+    },
+    {
+      "numero": 43,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          1046.63
+        ],
+        "B": [
+          1128.87,
+          1046.63
+        ],
+        "C": [
+          1190.05,
+          1046.63
+        ],
+        "D": [
+          1251.22,
+          1046.63
+        ]
+      }
+    },
+    {
+      "numero": 44,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          1097.68
+        ],
+        "B": [
+          1128.87,
+          1097.68
+        ],
+        "C": [
+          1190.05,
+          1097.68
+        ],
+        "D": [
+          1251.22,
+          1097.68
+        ]
+      }
+    },
+    {
+      "numero": 45,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          1148.73
+        ],
+        "B": [
+          1128.87,
+          1148.73
+        ],
+        "C": [
+          1190.05,
+          1148.73
+        ],
+        "D": [
+          1251.22,
+          1148.73
+        ]
+      }
+    },
+    {
+      "numero": 46,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          1199.78
+        ],
+        "B": [
+          1128.87,
+          1199.78
+        ],
+        "C": [
+          1190.05,
+          1199.78
+        ],
+        "D": [
+          1251.22,
+          1199.78
+        ]
+      }
+    },
+    {
+      "numero": 47,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          1250.83
+        ],
+        "B": [
+          1128.87,
+          1250.83
+        ],
+        "C": [
+          1190.05,
+          1250.83
+        ],
+        "D": [
+          1251.22,
+          1250.83
+        ]
+      }
+    },
+    {
+      "numero": 48,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          1301.88
+        ],
+        "B": [
+          1128.87,
+          1301.88
+        ],
+        "C": [
+          1190.05,
+          1301.88
+        ],
+        "D": [
+          1251.22,
+          1301.88
+        ]
+      }
+    },
+    {
+      "numero": 49,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          1352.93
+        ],
+        "B": [
+          1128.87,
+          1352.93
+        ],
+        "C": [
+          1190.05,
+          1352.93
+        ],
+        "D": [
+          1251.22,
+          1352.93
+        ]
+      }
+    },
+    {
+      "numero": 50,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          1403.98
+        ],
+        "B": [
+          1128.87,
+          1403.98
+        ],
+        "C": [
+          1190.05,
+          1403.98
+        ],
+        "D": [
+          1251.22,
+          1403.98
+        ]
+      }
+    },
+    {
+      "numero": 51,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          1455.03
+        ],
+        "B": [
+          1128.87,
+          1455.03
+        ],
+        "C": [
+          1190.05,
+          1455.03
+        ],
+        "D": [
+          1251.22,
+          1455.03
+        ]
+      }
+    },
+    {
+      "numero": 52,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          1506.08
+        ],
+        "B": [
+          1128.87,
+          1506.08
+        ],
+        "C": [
+          1190.05,
+          1506.08
+        ],
+        "D": [
+          1251.22,
+          1506.08
+        ]
+      }
+    },
+    {
+      "numero": 53,
+      "opciones_disponibles": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "respuestas_correctas": [],
+      "coordenadas_normalizadas": {
+        "A": [
+          1067.7,
+          1557.13
+        ],
+        "B": [
+          1128.87,
+          1557.13
+        ],
+        "C": [
+          1190.05,
+          1557.13
+        ],
+        "D": [
+          1251.22,
+          1557.13
+        ]
+      }
+    }
+  ]
+}

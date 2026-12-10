@@ -1,0 +1,30 @@
+{
+  "valida": false,
+  "motivo": "archivo_no_encontrado",
+  "detalle": "No fue posible cargar una imagen válida para lectura OMR.",
+  "metadatos": {
+    "examen": {
+      "titulo": "Evaluación Trimestral de Ciencias",
+      "tipo_examen": "Parcial",
+      "grado": "3° Sec.",
+      "seccion": "A",
+      "fecha": "",
+      "modo_calibracion": false,
+      "incluir_qr": true,
+      "qr_contenido": "",
+      "version_esquema": "1.0.0",
+      "generado_en": "2026-12-06T16:50:00.000Z"
+    },
+    "canvas_normalizado": {
+      "width": 1500,
+      "height": 2000
+    },
+    "radio_burbuja_px": 18.27,
+    "qr_requerido": false,
+    "procesado_en": "2026-12-07T05:17:26.785300+00:00"
+  },
+  "fiduciales": null,
+  "total_preguntas": 53,
+  "respuestas": [],
+  "calificacion": null
+}
