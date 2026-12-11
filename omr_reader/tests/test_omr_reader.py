@@ -432,6 +432,60 @@ class TestOMRReader(unittest.TestCase):
         self.assertEqual(res.motivo, "orientacion_ambigua")
         self.assertEqual(res.respuestas, [])
 
+    def test_misaligned_grid_deformed_sheet_rejected(self) -> None:
+        img = render_synthetic_sheet(
+            self.manifest,
+            self._marked_dict(),
+            pencil_mode_by_q=self.pencil_modes,
+        )
+        # Deforma únicamente la región interior de la cuadrícula dejando intactos los 4 fiduciales
+        ph, pw = img.shape[:2]
+        map_y, map_x = np.indices((ph, pw), dtype=np.float32)
+        in_grid = (map_y >= 440) & (map_y <= ph - 200) & (map_x >= 180) & (map_x <= pw - 180)
+        map_x[in_grid] -= 45.0
+        map_y[in_grid] -= (28.0 * np.sin((map_x[in_grid] / float(pw)) * np.pi)).astype(np.float32)
+        deformed = cv2.remap(img, map_x, map_y, interpolation=cv2.INTER_LINEAR, borderValue=(248, 248, 248))
+
+        res = read_sheet(deformed, self.manifest, return_debug_image=True)
+        self.assertFalse(res.valida)
+        self.assertEqual(res.motivo, "cuadricula_desalineada")
+        self.assertEqual(res.respuestas, [])
+        self.assertIsNone(res.calificacion)
+        self.assertIn("validacion_cuadricula", res.metadatos)
+        self.assertIsNotNone(res.debug_image)
+
+    def test_misaligned_grid_without_bubbles_rejected(self) -> None:
+        # Hoja nítida con burbujas en columna 2 (31..60), leída contra manifest de columna 1 (1..30)
+        col2_specs = [(q + 30, 4, []) for q in range(1, 31)]
+        col2_manifest = build_synthetic_manifest(col2_specs, incluir_qr=True)
+        img_wrong_col = render_synthetic_sheet(col2_manifest, {}, draw_qr=True)
+        res = read_sheet(img_wrong_col, self.manifest)
+        self.assertFalse(res.valida)
+        self.assertEqual(res.motivo, "cuadricula_desalineada")
+        self.assertEqual(res.respuestas, [])
+        self.assertIsNone(res.calificacion)
+
+    def test_mild_paper_curl_passes_grid_validation(self) -> None:
+        img = render_synthetic_sheet(
+            self.manifest,
+            self._marked_dict(),
+            pencil_mode_by_q=self.pencil_modes,
+        )
+        # Simula una curvatura suave del papel (hasta ~10 px en la zona inferior de la rejilla)
+        ph, pw = img.shape[:2]
+        map_y, map_x = np.indices((ph, pw), dtype=np.float32)
+        curl_zone = (map_y >= 1000) & (map_y <= ph - 220) & (map_x >= 190) & (map_x <= pw - 190)
+        progress = np.clip((map_y - 1000.0) / float(ph - 1220), 0.0, 1.0)
+        map_y[curl_zone] -= (10.0 * (progress[curl_zone] ** 2)).astype(np.float32)
+        curled = cv2.remap(img, map_x, map_y, interpolation=cv2.INTER_LINEAR, borderValue=(248, 248, 248))
+
+        res = read_sheet(curled, self.manifest)
+        self.assertTrue(res.valida, msg=f"Falló hoja con curvatura suave: {res.motivo} {res.detalle}")
+        self.assertIn("validacion_cuadricula", res.metadatos)
+        self.assertGreaterEqual(res.metadatos["validacion_cuadricula"]["tasa_filas_alineadas"], 0.85)
+        for r in res.respuestas:
+            self.assertEqual(r.respuesta_detectada, self.expected_answers[r.numero])
+
     def test_cli_end_to_end_outputs(self) -> None:
         img = render_synthetic_sheet(
             self.manifest,

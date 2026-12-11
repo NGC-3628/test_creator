@@ -47,6 +47,14 @@ class OMRConfig:
     align_search_dy_px: int = 18
     align_min_response: float = 0.04
 
+    # Validación post-warp de alineación de cuadrícula
+    enable_grid_validation: bool = True
+    grid_min_ring_response: float = 0.12
+    grid_min_aligned_row_ratio: float = 0.85
+    grid_min_median_ring_response: float = 0.15
+    grid_max_row_jump_px: float = 12.0
+    grid_min_empty_baseline: float = 0.02
+
 
 @dataclass
 class FiducialCornerInfo:

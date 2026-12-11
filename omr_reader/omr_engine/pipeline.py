@@ -90,17 +90,36 @@ def read_sheet(
             )
         return invalid_res
 
-    readings, calificacion, empty_baseline = read_bubbles_and_grade(
+    readings, calificacion, empty_baseline, grid_validation = read_bubbles_and_grade(
         fid_res.warped_image, manifest_data, parsed_key, cfg
     )
+    grid_ok, grid_motivo, grid_detalle, grid_diag = grid_validation
 
     base_meta["rotacion_grados"] = fid_res.rotation_deg
     base_meta["orientacion_cuadrante_grados"] = fid_res.orientation_quadrant_deg
     base_meta["linea_base_vacia"] = empty_baseline
+    base_meta["validacion_cuadricula"] = grid_diag
 
     fiduciales_dict = {
         cid: info.to_dict() for cid, info in fid_res.corners.items()
     }
+
+    if not grid_ok:
+        invalid_res = SheetReadResult(
+            valida=False,
+            motivo=grid_motivo or "cuadricula_desalineada",
+            detalle=grid_detalle,
+            metadatos=base_meta,
+            fiduciales=fiduciales_dict,
+            total_preguntas=total_preguntas,
+            respuestas=[],
+            calificacion=None,
+        )
+        if return_debug_image:
+            invalid_res.debug_image = render_failure_overlay(
+                fid_res.warped_image, invalid_res, []
+            )
+        return invalid_res
 
     result = SheetReadResult(
         valida=True,

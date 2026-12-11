@@ -115,8 +115,8 @@ def _find_row_offset(
     opciones: list[str],
     prev_offset: tuple[float, float],
     config: OMRConfig,
-) -> tuple[float, float]:
-    """Busca el desplazamiento local (dx, dy) que mejor centra el anillo de burbujas de una fila."""
+) -> tuple[float, float, float]:
+    """Busca el desplazamiento local (dx, dy) y retorna también la respuesta de anillo."""
     h, w = resp_map.shape
     max_dx = int(config.align_search_dx_px)
     max_dy = int(config.align_search_dy_px)
@@ -137,7 +137,7 @@ def _find_row_offset(
         valid_opts += 1
 
     if valid_opts == 0:
-        return 0.0, 0.0
+        return 0.0, 0.0, 0.0
 
     mean_resp = acc / float(valid_opts)
     dy_vals = np.arange(-max_dy, max_dy + 1, dtype=np.float32)[:, None]
@@ -156,8 +156,91 @@ def _find_row_offset(
     raw_best = float(mean_resp[best_iy, best_ix])
     raw_zero = float(mean_resp[max_dy, max_dx])
     if raw_best >= config.align_min_response and (raw_best - raw_zero) >= 0.005:
-        return best_dx, best_dy
-    return 0.0, 0.0
+        return best_dx, best_dy, raw_best
+    return 0.0, 0.0, raw_zero
+
+
+def _measure_row_ring_at_zero(
+    resp_map: np.ndarray,
+    coords: dict[str, tuple[float, float]],
+    opciones: list[str],
+) -> float:
+    """Mide la respuesta media al contorno de burbuja en las coordenadas nominales (0, 0)."""
+    h, w = resp_map.shape
+    vals: list[float] = []
+    for opt in opciones:
+        cx_f, cy_f = coords[opt]
+        cx = int(round(cx_f))
+        cy = int(round(cy_f))
+        if 0 <= cx < w and 0 <= cy < h:
+            vals.append(float(resp_map[cy, cx]))
+    return float(np.mean(vals)) if vals else 0.0
+
+
+def validate_grid_alignment(
+    row_ring_responses: list[float],
+    offsets_by_col: dict[int, list[tuple[float, float]]],
+    empty_baseline: float,
+    config: OMRConfig,
+) -> tuple[bool, Optional[str], Optional[str], dict[str, Any]]:
+    """Valida post-warp que la cuadrícula de burbujas realmente encaje sobre la hoja."""
+    total_filas = len(row_ring_responses)
+    filas_alineadas = sum(1 for r in row_ring_responses if r >= config.grid_min_ring_response)
+    tasa = round(float(filas_alineadas) / float(max(total_filas, 1)), 4)
+    mediana = round(float(np.median(row_ring_responses)), 4) if row_ring_responses else 0.0
+    minimo = round(float(np.min(row_ring_responses)), 4) if row_ring_responses else 0.0
+
+    jumps: list[float] = []
+    for col_offsets in offsets_by_col.values():
+        for a, b in zip(col_offsets, col_offsets[1:]):
+            jumps.append(float(math.hypot(b[0] - a[0], b[1] - a[1])))
+
+    salto_max = round(max(jumps), 2) if jumps else 0.0
+    salto_prom = round(float(np.mean(jumps)), 2) if jumps else 0.0
+    saltos_altos = sum(1 for j in jumps if j > config.grid_max_row_jump_px)
+
+    grid_diag: dict[str, Any] = {
+        "total_filas": total_filas,
+        "filas_alineadas": filas_alineadas,
+        "tasa_filas_alineadas": tasa,
+        "respuesta_anillo_mediana": mediana,
+        "respuesta_anillo_min": minimo,
+        "salto_max_px": salto_max,
+        "salto_promedio_px": salto_prom,
+        "filas_con_salto_alto": saltos_altos,
+        "linea_base_vacia": round(empty_baseline, 4),
+    }
+
+    if not config.enable_grid_validation:
+        return True, None, None, grid_diag
+
+    reasons: list[str] = []
+    if tasa < config.grid_min_aligned_row_ratio:
+        reasons.append(
+            f"tasa de filas alineadas baja ({filas_alineadas}/{total_filas} = {tasa:.2f} < {config.grid_min_aligned_row_ratio:.2f})"
+        )
+    if mediana < config.grid_min_median_ring_response:
+        reasons.append(
+            f"respuesta mediana de anillo insuficiente ({mediana:.3f} < {config.grid_min_median_ring_response:.3f})"
+        )
+    if salto_max > config.grid_max_row_jump_px:
+        reasons.append(
+            f"salto brusco entre filas ({salto_max:.1f} px > {config.grid_max_row_jump_px:.1f} px)"
+        )
+    if empty_baseline < config.grid_min_empty_baseline:
+        reasons.append(
+            f"línea base vacía demasiado baja ({empty_baseline:.4f} < {config.grid_min_empty_baseline:.4f})"
+        )
+
+    if reasons:
+        return (
+            False,
+            "cuadricula_desalineada",
+            "Cuadrícula desalineada o hoja deformada: " + "; ".join(reasons) + ".",
+            grid_diag,
+        )
+
+    return True, None, None, grid_diag
 
 
 def _classify_row(
@@ -214,15 +297,21 @@ def read_bubbles_and_grade(
     manifest: dict[str, Any],
     answer_key: Optional[dict[int, list[str]]],
     config: OMRConfig,
-) -> tuple[list[QuestionReading], Optional[GradingSummary], float]:
-    """Evalúa únicamente las preguntas y opciones del manifest y calcula calificación si hay clave."""
+) -> tuple[
+    list[QuestionReading],
+    Optional[GradingSummary],
+    float,
+    tuple[bool, Optional[str], Optional[str], dict[str, Any]],
+]:
+    """Evalúa las preguntas del manifest, valida alineación post-warp y calcula calificación."""
     gray = cv2.cvtColor(warped_bgr, cv2.COLOR_BGR2GRAY)
     gray_f = gray.astype(np.float32)
     radius_px = float(manifest["radio_burbuja_px"])
     paper_map = _estimate_sheet_paper_map(gray, radius_px)
+    need_ring_map = config.enable_row_alignment or config.enable_grid_validation
     ring_map = (
         _build_ring_response_map(gray_f, paper_map, radius_px)
-        if config.enable_row_alignment
+        if need_ring_map
         else None
     )
 
@@ -231,6 +320,8 @@ def read_bubbles_and_grade(
         tuple[dict[str, Any], dict[str, float], dict[str, dict[str, float]], list[float]]
     ] = []
     all_scores: list[float] = []
+    row_ring_responses: list[float] = []
+    offsets_by_col: dict[int, list[tuple[float, float]]] = {0: [], 1: []}
     prev_offset_by_col: dict[int, tuple[float, float]] = {0: (0.0, 0.0), 1: (0.0, 0.0)}
 
     for q in preguntas:
@@ -239,13 +330,20 @@ def read_bubbles_and_grade(
         opciones: list[str] = q["opciones_disponibles"]
         coords: dict[str, tuple[float, float]] = q["coordenadas_normalizadas"]
 
-        if ring_map is not None:
-            dx, dy = _find_row_offset(
+        if ring_map is not None and config.enable_row_alignment:
+            dx, dy, ring_resp = _find_row_offset(
                 ring_map, coords, opciones, prev_offset_by_col[col_idx], config
             )
             prev_offset_by_col[col_idx] = (dx, dy)
+        elif ring_map is not None:
+            dx, dy = 0.0, 0.0
+            ring_resp = _measure_row_ring_at_zero(ring_map, coords, opciones)
         else:
             dx, dy = 0.0, 0.0
+            ring_resp = 1.0
+
+        row_ring_responses.append(ring_resp)
+        offsets_by_col[col_idx].append((dx, dy))
 
         row_scores: dict[str, float] = {}
         row_details: dict[str, dict[str, float]] = {}
@@ -262,6 +360,11 @@ def read_bubbles_and_grade(
         raw_rows.append((q, row_scores, row_details, [round(dx, 1), round(dy, 1)]))
 
     sheet_empty_baseline = float(np.percentile(all_scores, 25.0)) if all_scores else 0.0
+    grid_validation = validate_grid_alignment(
+        row_ring_responses, offsets_by_col, sheet_empty_baseline, config
+    )
+    if not grid_validation[0]:
+        return [], None, round(sheet_empty_baseline, 4), grid_validation
 
     # Determinar fuente de clave de respuestas
     has_external = answer_key is not None
@@ -338,4 +441,4 @@ def read_bubbles_and_grade(
             nota_sobre_10=nota_sobre_10,
         )
 
-    return readings, calificacion, round(sheet_empty_baseline, 4)
+    return readings, calificacion, round(sheet_empty_baseline, 4), grid_validation
