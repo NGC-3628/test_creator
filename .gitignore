@@ -1,0 +1,33 @@
+# Entornos virtuales de Python
+venv/
+.venv/
+env/
+ENV/
+
+# Caches y artefactos de Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.Python
+
+# Archivos del sistema operativo
+.DS_Store
+**/.DS_Store
+Thumbs.db
+
+# Salidas generadas y muestras locales de prueba OMR
+output/
+omr_reader/output/
+*.heic
+*.HEIC
+*.heif
+*.HEIF
+
+# Dependencias y builds del frontend
+node_modules/
+dist/
+.vite/
