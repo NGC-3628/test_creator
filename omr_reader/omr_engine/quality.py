@@ -14,8 +14,30 @@ import numpy as np
 from .models import OMRConfig
 
 
+def _load_heic_via_pillow(path: Path) -> Optional[np.ndarray]:
+    """Decodifica .heic/.heif de forma multiplataforma usando `pillow-heif` y `Pillow`."""
+    try:
+        from PIL import Image, ImageOps
+        import pillow_heif
+    except ImportError:
+        return None
+
+    try:
+        pillow_heif.register_heif_opener()
+        with Image.open(path) as pil_img:
+            oriented = ImageOps.exif_transpose(pil_img)
+            rgb = oriented.convert("RGB")
+            rgb_arr = np.asarray(rgb)
+    except Exception:
+        return None
+
+    if rgb_arr.size == 0 or int(rgb_arr.max()) == 0:
+        return None
+    return cv2.cvtColor(rgb_arr, cv2.COLOR_RGB2BGR)
+
+
 def _load_heic_via_sips(path: Path) -> Optional[np.ndarray]:
-    """Convierte .heic/.heif a JPEG temporal usando `sips` en macOS."""
+    """Respaldo en macOS para .heic/.heif usando `sips`."""
     if shutil.which("sips") is None:
         return None
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -54,12 +76,17 @@ def load_image(
     if not path.is_file():
         return None, "archivo_no_encontrado"
 
-    img = cv2.imread(str(path), cv2.IMREAD_COLOR)
-    if img is None and path.suffix.lower() in {".heic", ".heif"}:
-        img = _load_heic_via_sips(path)
-        if img is None or img.size == 0:
+    if path.suffix.lower() in {".heic", ".heif"}:
+        img = _load_heic_via_pillow(path)
+        if img is None:
+            img = cv2.imread(str(path), cv2.IMREAD_COLOR)
+        if img is None:
+            img = _load_heic_via_sips(path)
+        if img is None or img.size == 0 or int(img.max()) == 0:
             return None, "formato_heic_no_soportado"
+        return img, None
 
+    img = cv2.imread(str(path), cv2.IMREAD_COLOR)
     if img is None or img.size == 0:
         return None, "imagen_ilegible"
     return img, None

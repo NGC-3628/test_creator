@@ -486,6 +486,36 @@ class TestOMRReader(unittest.TestCase):
         for r in res.respuestas:
             self.assertEqual(r.respuesta_detectada, self.expected_answers[r.numero])
 
+    def test_heic_image_loaded_via_pillow_heif(self) -> None:
+        from PIL import Image
+        import pillow_heif
+
+        pillow_heif.register_heif_opener()
+        img_bgr = render_synthetic_sheet(
+            self.manifest,
+            self._marked_dict(),
+            pencil_mode_by_q=self.pencil_modes,
+        )
+        img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            heic_path = Path(tmpdir) / "muestra.heic"
+            Image.fromarray(img_rgb).save(heic_path, format="HEIF", quality=90)
+            res = read_sheet(heic_path, self.manifest)
+
+        self.assertTrue(res.valida, msg=f"Falló lectura HEIC: {res.motivo} {res.detalle}")
+        for r in res.respuestas:
+            self.assertEqual(r.respuesta_detectada, self.expected_answers[r.numero])
+
+    def test_corrupt_heic_file_rejected_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bad_heic = Path(tmpdir) / "corrupto.heic"
+            bad_heic.write_bytes(b"not-a-valid-heic-file")
+            res = read_sheet(bad_heic, self.manifest)
+
+        self.assertFalse(res.valida)
+        self.assertEqual(res.motivo, "formato_heic_no_soportado")
+        self.assertEqual(res.respuestas, [])
+
     def test_cli_end_to_end_outputs(self) -> None:
         img = render_synthetic_sheet(
             self.manifest,
