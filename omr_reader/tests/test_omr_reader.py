@@ -516,6 +516,103 @@ class TestOMRReader(unittest.TestCase):
         self.assertEqual(res.motivo, "formato_heic_no_soportado")
         self.assertEqual(res.respuestas, [])
 
+    def test_patterned_background_with_many_dark_distractor_squares(self) -> None:
+        sheet = render_synthetic_sheet(
+            self.manifest,
+            self._marked_dict(),
+            pencil_mode_by_q=self.pencil_modes,
+        )
+        sh, sw = sheet.shape[:2]
+        pad_x, pad_y = 420, 420
+        canvas = np.full((sh + 2 * pad_y, sw + 2 * pad_x, 3), 232, dtype=np.uint8)
+
+        # Rellena el escritorio exterior con >32 cuadros oscuros distractores (más grandes y de tamaño similar al fiducial)
+        sq_positions = []
+        for x in range(30, sw + 2 * pad_x - 160, 210):
+            sq_positions.append((x, 30, 125))
+            sq_positions.append((x, sh + 2 * pad_y - 165, 130))
+        for y in range(240, sh + 2 * pad_y - 240, 210):
+            sq_positions.append((30, y, 120))
+            sq_positions.append((sw + 2 * pad_x - 160, y, 128))
+        for x, y, size in sq_positions:
+            cv2.rectangle(canvas, (x, y), (x + size, y + size), (14, 14, 14), -1)
+
+        canvas[pad_y : pad_y + sh, pad_x : pad_x + sw] = sheet
+
+        res = read_sheet(canvas, self.manifest)
+        self.assertTrue(res.valida, msg=f"Falló con fondo cuadriculado: {res.motivo} {res.detalle}")
+        for r in res.respuestas:
+            self.assertEqual(r.respuesta_detectada, self.expected_answers[r.numero])
+
+    def test_binarization_continues_past_invalid_quartet_and_rejects_clipped(self) -> None:
+        from unittest.mock import patch
+        from omr_engine import fiducials as fid_mod
+
+        sheet = render_synthetic_sheet(
+            self.manifest,
+            self._marked_dict(),
+            pencil_mode_by_q=self.pencil_modes,
+        )
+        sh, sw = sheet.shape[:2]
+
+        # 1) Primera binarización devuelve un cuarteto sólido/espurio (sin hueco TL):
+        #    no debe hacer break prematuro y debe resolver en la segunda binarización.
+        spurious_coords = [
+            (120, 120),
+            (sw - 220, 120),
+            (sw - 220, sh - 220),
+            (120, sh - 220),
+        ]
+        spurious_cands = []
+        for x, y in spurious_coords:
+            s = 96
+            cnt = np.array(
+                [[[x, y]], [[x + s, y]], [[x + s, y + s]], [[x, y + s]]],
+                dtype=np.int32,
+            )
+            quad = np.array(
+                [[x, y], [x + s, y], [x + s, y + s], [x, y + s]],
+                dtype=np.float32,
+            )
+            spurious_cands.append(
+                fid_mod._Candidate(
+                    contour=cnt,
+                    center=np.array([x + s / 2.0, y + s / 2.0], dtype=np.float32),
+                    area=float(s * s),
+                    bbox=(x, y, s, s),
+                    quad_pts=quad,
+                    squareness=1.0,
+                    contrast=160.0,
+                    clipped=False,
+                )
+            )
+
+        real_extract = fid_mod._extract_candidates
+        call_count = {"n": 0}
+
+        def fake_extract(binary, gray, config):
+            call_count["n"] += 1
+            if call_count["n"] == 1:
+                return spurious_cands
+            return real_extract(binary, gray, config)
+
+        with patch.object(fid_mod, "_extract_candidates", side_effect=fake_extract):
+            res = read_sheet(sheet, self.manifest)
+
+        self.assertGreaterEqual(call_count["n"], 2)
+        self.assertTrue(res.valida, msg=f"No continuó tras cuarteto espurio: {res.motivo} {res.detalle}")
+        for r in res.respuestas:
+            self.assertEqual(r.respuesta_detectada, self.expected_answers[r.numero])
+
+        # 2) Si en todas las binarizaciones el cuarteto queda recortado en el borde -> hoja_fuera_de_encuadre
+        px_per_mm = 8.0
+        crop_x = int(round((PAGE_WIDTH_MM - QUIET_ZONE_MM - 2.0) * px_per_mm))
+        cropped = sheet[:, :crop_x].copy()
+        res_clipped = read_sheet(cropped, self.manifest)
+        self.assertFalse(res_clipped.valida)
+        self.assertEqual(res_clipped.motivo, "hoja_fuera_de_encuadre")
+        self.assertEqual(res_clipped.respuestas, [])
+
     def test_cli_end_to_end_outputs(self) -> None:
         img = render_synthetic_sheet(
             self.manifest,

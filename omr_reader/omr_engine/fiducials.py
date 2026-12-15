@@ -72,7 +72,7 @@ def _extract_candidates(
     h, w = gray.shape
     img_area = float(h * w)
     min_area = max(80.0, 0.00012 * img_area)
-    max_area = 0.06 * img_area
+    max_area = 0.025 * img_area
 
     contours, _ = cv2.findContours(binary, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
     raw_candidates: list[_Candidate] = []
@@ -225,48 +225,326 @@ def _score_quartet(
     if not (config.aspect_min <= quad_aspect <= config.aspect_max):
         return None
 
+    area_spread = (max(areas) / max(min(areas), 1.0)) - 1.0
     ratio_err = abs(math.log(max(marker_to_quad, 1e-6) / IDEAL_MARKER_TO_QUAD_RATIO))
     aspect_err = abs(quad_aspect - config.expected_roi_aspect)
     mean_sq = float(np.mean([c.squareness for c in ordered_cands]))
     mean_contrast = float(np.mean([min(c.contrast, 180.0) / 180.0 for c in ordered_cands]))
 
     score = (
-        2.5 * (quad_area / img_area)
+        0.6 * (quad_area / img_area)
         + 1.5 * mean_sq
         + 1.0 * mean_contrast
-        - 1.8 * ratio_err
-        - 2.2 * aspect_err
+        - 3.0 * ratio_err
+        - 3.0 * aspect_err
+        - 1.4 * area_spread
     )
     return score, ordered_cands
 
 
-def _select_best_quartet(
+def _candidate_quality(cand: _Candidate, img_area: float) -> float:
+    """Puntúa plausibilidad geométrica y contraste sin favorecer distractores enormes del fondo."""
+    area_ratio = cand.area / max(img_area, 1.0)
+    # En hojas Carta encuadradas razonablemente, cada fiducial ocupa ~0.0004..0.006 de la foto
+    if 0.00025 <= area_ratio <= 0.009:
+        area_bonus = 1.0
+    elif 0.00012 <= area_ratio <= 0.015:
+        area_bonus = 0.75
+    else:
+        area_bonus = 0.45
+    clip_penalty = 0.65 if cand.clipped else 1.0
+    return clip_penalty * cand.squareness * (min(cand.contrast, 255.0) / 255.0) * area_bonus
+
+
+def _build_candidate_pool(
     candidates: list[_Candidate],
+    gray: np.ndarray,
+    config: OMRConfig,
+) -> tuple[
+    list[_Candidate],
+    dict[int, list[int]],
+    list[int],
+    list[_Candidate],
+    dict[int, float],
+]:
+    """Construye un pool estratificado por cuadrantes (huecos TL, sólidos y respaldo diagnóstico)."""
+    h, w = gray.shape
+    img_area = float(h * w)
+    half_w, half_h = w * 0.5, h * 0.5
+
+    def quadrant_of(c: _Candidate) -> int:
+        qx = 1 if float(c.center[0]) >= half_w else 0
+        qy = 2 if float(c.center[1]) >= half_h else 0
+        return qy + qx
+
+    scored = sorted(
+        enumerate(candidates),
+        key=lambda item: _candidate_quality(item[1], img_area),
+        reverse=True,
+    )
+
+    # Asegurar representación de los 4 cuadrantes espaciales antes de evaluar hollow_score (hasta 120)
+    top_indices: list[int] = []
+    seen_idx: set[int] = set()
+    by_quad: dict[int, list[int]] = {0: [], 1: [], 2: [], 3: []}
+    for idx, cand in scored:
+        by_quad[quadrant_of(cand)].append(idx)
+
+    for qid in range(4):
+        for idx in by_quad[qid][:25]:
+            if idx not in seen_idx:
+                seen_idx.add(idx)
+                top_indices.append(idx)
+
+    for idx, _ in scored:
+        if len(top_indices) >= 120:
+            break
+        if idx not in seen_idx:
+            seen_idx.add(idx)
+            top_indices.append(idx)
+
+    hollow_map: dict[int, float] = {}
+    for idx in top_indices:
+        hollow_map[idx] = _measure_hollow_score(candidates[idx], gray)
+
+    # Separar candidatos no recortados en posibles TL huecos y posibles esquinas sólidas por cuadrante
+    hollow_pool_idx: list[int] = []
+    solids_by_quad: dict[int, list[int]] = {0: [], 1: [], 2: [], 3: []}
+    all_solids_idx: list[int] = []
+
+    for qid in range(4):
+        q_unclipped = [
+            idx
+            for idx in by_quad[qid]
+            if idx in hollow_map and not candidates[idx].clipped
+        ]
+        q_hollows = [
+            idx for idx in q_unclipped if hollow_map[idx] >= config.hollow_min_score
+        ]
+        q_solids = [
+            idx for idx in q_unclipped if hollow_map[idx] <= config.solid_max_score
+        ]
+        for idx in q_hollows[:3]:
+            if idx not in hollow_pool_idx:
+                hollow_pool_idx.append(idx)
+        solids_by_quad[qid] = q_solids
+        all_solids_idx.extend(q_solids)
+
+    for idx in top_indices:
+        cand = candidates[idx]
+        if cand.clipped:
+            continue
+        hs = hollow_map[idx]
+        if hs >= config.hollow_min_score and idx not in hollow_pool_idx and len(hollow_pool_idx) < 8:
+            hollow_pool_idx.append(idx)
+
+    # Pool de respaldo diagnóstico (incluye candidatos recortados o ambiguos estratificados por cuadrante)
+    fallback_idx: list[int] = []
+    for qid in range(4):
+        for idx in by_quad[qid][:6]:
+            if idx in hollow_map and idx not in fallback_idx:
+                fallback_idx.append(idx)
+    for idx in top_indices:
+        if len(fallback_idx) >= 24:
+            break
+        if idx not in fallback_idx:
+            fallback_idx.append(idx)
+
+    hollow_cands = [candidates[i] for i in hollow_pool_idx]
+    fallback_cands = [candidates[i] for i in fallback_idx]
+    id_to_hollow = {id(candidates[i]): hollow_map[i] for i in top_indices}
+    return hollow_cands, solids_by_quad, all_solids_idx, fallback_cands, id_to_hollow
+
+
+def _validate_quartet_orientation(
+    ordered_quartet: list[_Candidate],
+    hollow_scores: list[float],
+    config: OMRConfig,
+) -> tuple[
+    bool,
+    Optional[str],
+    Optional[str],
+    Optional[list[_Candidate]],
+    Optional[list[float]],
+]:
+    """Valida que no haya marcadores recortados y que el hueco TL resuelva orientación sin ambigüedad."""
+    if any(c.clipped for c in ordered_quartet):
+        return (
+            False,
+            "hoja_fuera_de_encuadre",
+            "Al menos un marcador fiducial toca o sale del borde de la imagen.",
+            None,
+            None,
+        )
+
+    sorted_indices = sorted(range(4), key=lambda idx: hollow_scores[idx], reverse=True)
+    best_idx = sorted_indices[0]
+    second_idx = sorted_indices[1]
+    s_best = hollow_scores[best_idx]
+    s_second = hollow_scores[second_idx]
+
+    if (
+        s_best < config.hollow_min_score
+        or s_second > config.solid_max_score
+        or (s_best - s_second) < config.hollow_margin_min
+    ):
+        return (
+            False,
+            "orientacion_ambigua",
+            (
+                f"No se pudo distinguir el marcador hueco TL de los 3 sólidos "
+                f"(mejor={s_best:.2f}, segundo={s_second:.2f})."
+            ),
+            None,
+            None,
+        )
+
+    # Rotar cíclicamente la lista horaria para que TL quede en índice 0: [TL, TR, BR, BL]
+    rotated = ordered_quartet[best_idx:] + ordered_quartet[:best_idx]
+    rotated_scores = hollow_scores[best_idx:] + hollow_scores[:best_idx]
+
+    pts = np.array([c.center for c in rotated], dtype=np.float32)
+    avg_w = 0.5 * (
+        float(np.linalg.norm(pts[1] - pts[0])) + float(np.linalg.norm(pts[2] - pts[3]))
+    )
+    avg_h = 0.5 * (
+        float(np.linalg.norm(pts[3] - pts[0])) + float(np.linalg.norm(pts[2] - pts[1]))
+    )
+    oriented_aspect = avg_w / max(avg_h, 1.0)
+    if not (config.aspect_min <= oriented_aspect <= config.aspect_max):
+        return (
+            False,
+            "orientacion_ambigua",
+            (
+                f"Relación de aspecto tras asignar TL ({oriented_aspect:.2f}) "
+                "incompatible con hoja Carta vertical."
+            ),
+            None,
+            None,
+        )
+
+    return True, None, None, rotated, rotated_scores
+
+
+def _select_solids_for_tl(
+    tl_cand: _Candidate,
+    candidates: list[_Candidate],
+    solids_by_quad: dict[int, list[int]],
+    all_solids_idx: list[int],
+    limit: int = 28,
+) -> list[_Candidate]:
+    """Selecciona sólidos compatibles en área y contraste respecto al marcador TL."""
+    tl_area = max(tl_cand.area, 1.0)
+
+    def solid_rank(idx: int) -> float:
+        c = candidates[idx]
+        area_ratio = max(c.area / tl_area, tl_area / max(c.area, 1.0))
+        if area_ratio > 2.6:
+            return -1.0
+        area_sim = 1.0 / area_ratio
+        return area_sim * c.squareness * (min(c.contrast, 255.0) / 255.0)
+
+    chosen: list[int] = []
+    seen: set[int] = set()
+    for qid in range(4):
+        compatible = [idx for idx in solids_by_quad[qid] if solid_rank(idx) > 0.0]
+        compatible.sort(key=solid_rank, reverse=True)
+        for idx in compatible[:7]:
+            if idx not in seen:
+                seen.add(idx)
+                chosen.append(idx)
+
+    if len(chosen) < limit:
+        rest = [idx for idx in all_solids_idx if idx not in seen and solid_rank(idx) > 0.0]
+        rest.sort(key=solid_rank, reverse=True)
+        for idx in rest:
+            if len(chosen) >= limit:
+                break
+            seen.add(idx)
+            chosen.append(idx)
+
+    return [candidates[i] for i in chosen]
+
+
+def _find_best_valid_quartet(
+    candidates: list[_Candidate],
+    gray: np.ndarray,
     img_area: float,
     config: OMRConfig,
-) -> Optional[list[_Candidate]]:
+) -> tuple[
+    Optional[list[_Candidate]],
+    Optional[list[float]],
+    Optional[tuple[str, str]],
+]:
+    """Busca el mejor cuarteto que pase geometría, recorte (`clipped`) y hueco TL."""
     if len(candidates) < 4:
-        return None
+        return None, None, None
 
-    ranked = sorted(
-        candidates,
-        key=lambda c: (c.squareness * min(c.contrast, 180.0) * math.sqrt(c.area)),
-        reverse=True,
-    )[:20]
+    hollow_cands, solids_by_quad, all_solids_idx, fallback_cands, id_to_hollow = (
+        _build_candidate_pool(candidates, gray, config)
+    )
 
-    best_score = -1e9
-    best_ordered: Optional[list[_Candidate]] = None
+    best_valid_score = -1e9
+    best_rotated: Optional[list[_Candidate]] = None
+    best_rotated_scores: Optional[list[float]] = None
 
-    for combo in itertools.combinations(ranked, 4):
+    # 1) Búsqueda dirigida: 1 marcador hueco (TL) + 3 marcadores sólidos compatibles
+    if hollow_cands and len(all_solids_idx) >= 3:
+        for tl_cand in hollow_cands:
+            solid_cands = _select_solids_for_tl(
+                tl_cand, candidates, solids_by_quad, all_solids_idx, limit=28
+            )
+            if len(solid_cands) < 3:
+                continue
+            for s1, s2, s3 in itertools.combinations(solid_cands, 3):
+                areas = (tl_cand.area, s1.area, s2.area, s3.area)
+                if max(areas) / max(min(areas), 1.0) > 2.6:
+                    continue
+                res = _score_quartet((tl_cand, s1, s2, s3), img_area, config)
+                if res is None:
+                    continue
+                score, ordered = res
+                h_scores = [id_to_hollow[id(c)] for c in ordered]
+                ok, _, _, rotated, rotated_scores = _validate_quartet_orientation(
+                    ordered, h_scores, config
+                )
+                if ok and rotated is not None and rotated_scores is not None:
+                    if score > best_valid_score:
+                        best_valid_score = score
+                        best_rotated = rotated
+                        best_rotated_scores = rotated_scores
+
+    if best_rotated is not None and best_rotated_scores is not None:
+        return best_rotated, best_rotated_scores, None
+
+    # 2) Respaldo diagnóstico sobre el pool estratificado (solo si no hubo cuarteto 100% válido)
+    best_diag_score = -1e9
+    best_diag_failure: Optional[tuple[str, str]] = None
+    for combo in itertools.combinations(fallback_cands, 4):
+        areas = (combo[0].area, combo[1].area, combo[2].area, combo[3].area)
+        if max(areas) / max(min(areas), 1.0) > 2.6:
+            continue
         res = _score_quartet(combo, img_area, config)
         if res is None:
             continue
         score, ordered = res
-        if score > best_score:
-            best_score = score
-            best_ordered = ordered
+        h_scores = [id_to_hollow[id(c)] for c in ordered]
+        ok, motivo, detalle, rotated, rotated_scores = _validate_quartet_orientation(
+            ordered, h_scores, config
+        )
+        if ok and rotated is not None and rotated_scores is not None:
+            if score > best_valid_score:
+                best_valid_score = score
+                best_rotated = rotated
+                best_rotated_scores = rotated_scores
+        elif score > best_diag_score and motivo is not None:
+            best_diag_score = score
+            best_diag_failure = (motivo, detalle or "")
 
-    return best_ordered
+    if best_rotated is not None and best_rotated_scores is not None:
+        return best_rotated, best_rotated_scores, None
+
+    return None, None, best_diag_failure
 
 
 def _measure_hollow_score(cand: _Candidate, gray: np.ndarray) -> float:
@@ -307,6 +585,30 @@ def _measure_hollow_score(cand: _Candidate, gray: np.ndarray) -> float:
     return float((core_val - ring_val) / denom)
 
 
+def _iter_binarizations(gray: np.ndarray):
+    """Genera máscaras binarias bajo demanda (normalizada, adaptativa, Otsu cruda)."""
+    h, w = gray.shape
+
+    bg = _estimate_illumination_bg(gray)
+    norm = cv2.divide(gray, bg, scale=255)
+    _, bin_norm_otsu = cv2.threshold(norm, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    yield bin_norm_otsu
+
+    block_size = max(51, int(min(h, w) * 0.085) | 1)
+    bin_adapt = cv2.adaptiveThreshold(
+        gray,
+        255,
+        cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+        cv2.THRESH_BINARY_INV,
+        block_size,
+        12,
+    )
+    yield bin_adapt
+
+    _, bin_raw_otsu = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    yield bin_raw_otsu
+
+
 def detect_and_warp(
     image: np.ndarray,
     canvas_width: int,
@@ -318,26 +620,12 @@ def detect_and_warp(
     img_area = float(h * w)
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
-    # 1) Normalización de iluminación para tolerar sombras sobre la hoja
-    bg = _estimate_illumination_bg(gray)
-    norm = cv2.divide(gray, bg, scale=255)
-    _, bin_norm_otsu = cv2.threshold(norm, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-
-    block_size = max(51, int(min(h, w) * 0.085) | 1)
-    bin_adapt = cv2.adaptiveThreshold(
-        gray,
-        255,
-        cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
-        cv2.THRESH_BINARY_INV,
-        block_size,
-        12,
-    )
-    _, bin_raw_otsu = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-
-    ordered_quartet: Optional[list[_Candidate]] = None
+    rotated: Optional[list[_Candidate]] = None
+    rotated_scores: Optional[list[float]] = None
+    best_failure: Optional[tuple[str, str]] = None
     all_candidates_debug: list[dict[str, Any]] = []
 
-    for binary in (bin_norm_otsu, bin_adapt, bin_raw_otsu):
+    for binary in _iter_binarizations(gray):
         candidates = _extract_candidates(binary, gray, config)
         if not all_candidates_debug and candidates:
             all_candidates_debug = [
@@ -348,12 +636,25 @@ def detect_and_warp(
                 }
                 for c in candidates[:25]
             ]
-        quartet = _select_best_quartet(candidates, img_area, config)
-        if quartet is not None:
-            ordered_quartet = quartet
-            break
 
-    if ordered_quartet is None:
+        cand_rotated, cand_scores, failure = _find_best_valid_quartet(
+            candidates, gray, img_area, config
+        )
+        if cand_rotated is not None and cand_scores is not None:
+            rotated = cand_rotated
+            rotated_scores = cand_scores
+            break
+        if failure is not None and best_failure is None:
+            best_failure = failure
+
+    if rotated is None or rotated_scores is None:
+        if best_failure is not None:
+            return FiducialDetectionResult(
+                ok=False,
+                motivo=best_failure[0],
+                detalle=best_failure[1],
+                candidates_debug=all_candidates_debug,
+            )
         return FiducialDetectionResult(
             ok=False,
             motivo="marcadores_no_detectados",
@@ -361,60 +662,8 @@ def detect_and_warp(
             candidates_debug=all_candidates_debug,
         )
 
-    if any(c.clipped for c in ordered_quartet):
-        return FiducialDetectionResult(
-            ok=False,
-            motivo="hoja_fuera_de_encuadre",
-            detalle="Al menos un marcador fiducial toca o sale del borde de la imagen.",
-            candidates_debug=all_candidates_debug,
-        )
-
-    # Identificar cuál de los 4 marcadores tiene el hueco interior 5x5 mm (TL)
-    hollow_scores = [_measure_hollow_score(c, gray) for c in ordered_quartet]
-    sorted_indices = sorted(range(4), key=lambda idx: hollow_scores[idx], reverse=True)
-    best_idx = sorted_indices[0]
-    second_idx = sorted_indices[1]
-    s_best = hollow_scores[best_idx]
-    s_second = hollow_scores[second_idx]
-
-    if (
-        s_best < config.hollow_min_score
-        or s_second > config.solid_max_score
-        or (s_best - s_second) < config.hollow_margin_min
-    ):
-        return FiducialDetectionResult(
-            ok=False,
-            motivo="orientacion_ambigua",
-            detalle=(
-                f"No se pudo distinguir el marcador hueco TL de los 3 sólidos "
-                f"(mejor={s_best:.2f}, segundo={s_second:.2f})."
-            ),
-            candidates_debug=all_candidates_debug,
-        )
-
-    # Rotar cíclicamente la lista horaria para que TL quede en índice 0: [TL, TR, BR, BL]
-    rotated = ordered_quartet[best_idx:] + ordered_quartet[:best_idx]
-    rotated_scores = hollow_scores[best_idx:] + hollow_scores[:best_idx]
     corner_ids = ("TL", "TR", "BR", "BL")
-
     pts = np.array([c.center for c in rotated], dtype=np.float32)
-    avg_w = 0.5 * (
-        float(np.linalg.norm(pts[1] - pts[0])) + float(np.linalg.norm(pts[2] - pts[3]))
-    )
-    avg_h = 0.5 * (
-        float(np.linalg.norm(pts[3] - pts[0])) + float(np.linalg.norm(pts[2] - pts[1]))
-    )
-    oriented_aspect = avg_w / max(avg_h, 1.0)
-    if not (config.aspect_min <= oriented_aspect <= config.aspect_max):
-        return FiducialDetectionResult(
-            ok=False,
-            motivo="orientacion_ambigua",
-            detalle=(
-                f"Relación de aspecto tras asignar TL ({oriented_aspect:.2f}) "
-                "incompatible con hoja Carta vertical."
-            ),
-            candidates_debug=all_candidates_debug,
-        )
 
     dst_pts = np.array(
         [
