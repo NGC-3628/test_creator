@@ -239,7 +239,6 @@ def render_synthetic_sheet(
             if opt in marked:
                 # Simular relleno humano con lápiz HB (~0.38 oscuridad) o 2B (~0.75 oscuridad)
                 fill_r = max(4, int(round(r_px * 0.86)))
-                yy, xx = np.ogrid[:ph, :pw]
                 # Limitar cálculo a la ventana local del círculo
                 y0 = max(0, cy - fill_r - 2)
                 y1 = min(ph, cy + fill_r + 3)
@@ -612,6 +611,248 @@ class TestOMRReader(unittest.TestCase):
         self.assertFalse(res_clipped.valida)
         self.assertEqual(res_clipped.motivo, "hoja_fuera_de_encuadre")
         self.assertEqual(res_clipped.respuestas, [])
+
+    def test_roi_blur_rejected_despite_sharp_textured_background(self) -> None:
+        sheet = render_synthetic_sheet(
+            self.manifest,
+            self._marked_dict(),
+            pencil_mode_by_q=self.pencil_modes,
+        )
+        # Desenfoca solo el contenido de la hoja, pero mantiene nitidez alrededor de fiduciales/fondo
+        blurred_sheet = cv2.GaussianBlur(sheet, (21, 21), sigmaX=6.5)
+        # Mantiene nítidos los 4 fiduciales para que detect_and_warp logre aplanar el ROI
+        for fx, fy in (
+            (QUIET_ZONE_MM, QUIET_ZONE_MM),
+            (PAGE_WIDTH_MM - QUIET_ZONE_MM - FIDUCIAL_SIZE_MM, QUIET_ZONE_MM),
+            (QUIET_ZONE_MM, PAGE_HEIGHT_MM - QUIET_ZONE_MM - FIDUCIAL_SIZE_MM),
+            (
+                PAGE_WIDTH_MM - QUIET_ZONE_MM - FIDUCIAL_SIZE_MM,
+                PAGE_HEIGHT_MM - QUIET_ZONE_MM - FIDUCIAL_SIZE_MM,
+            ),
+        ):
+            x0 = max(0, int(round((fx - 2.0) * 8.0)))
+            y0 = max(0, int(round((fy - 2.0) * 8.0)))
+            x1 = min(sheet.shape[1], int(round((fx + FIDUCIAL_SIZE_MM + 2.0) * 8.0)))
+            y1 = min(sheet.shape[0], int(round((fy + FIDUCIAL_SIZE_MM + 2.0) * 8.0)))
+            blurred_sheet[y0:y1, x0:x1] = sheet[y0:y1, x0:x1]
+
+        sh, sw = blurred_sheet.shape[:2]
+        pad = 260
+        desk = np.full((sh + 2 * pad, sw + 2 * pad, 3), 240, dtype=np.uint8)
+        # Fondo ajedrezado de alto contraste que eleva artificialmente la nitidez global
+        for y in range(0, desk.shape[0], 40):
+            for x in range(0, desk.shape[1], 40):
+                if ((x // 40) + (y // 40)) % 2 == 0:
+                    cv2.rectangle(desk, (x, y), (x + 28, y + 28), (20, 20, 20), -1)
+        desk[pad : pad + sh, pad : pad + sw] = blurred_sheet
+
+        res = read_sheet(desk, self.manifest)
+        self.assertFalse(res.valida)
+        self.assertEqual(res.motivo, "imagen_borrosa")
+        self.assertIn("calidad_roi", res.metadatos)
+        self.assertEqual(res.respuestas, [])
+
+    def test_dynamic_column_grouping_non_30_layout(self) -> None:
+        # Layout de 3 columnas x 10 filas (1..10, 11..20, 21..30) para validar agrupación dinámica por X
+        px_per_mm = 8.0
+        pw = int(round(PAGE_WIDTH_MM * px_per_mm))
+        ph = int(round(PAGE_HEIGHT_MM * px_per_mm))
+        img = np.full((ph, pw, 3), 248, dtype=np.uint8)
+
+        def mm_pt(x_mm: float, y_mm: float) -> tuple[int, int]:
+            return int(round(x_mm * px_per_mm)), int(round(y_mm * px_per_mm))
+
+        fid_rects = {
+            "TL": (QUIET_ZONE_MM, QUIET_ZONE_MM),
+            "TR": (PAGE_WIDTH_MM - QUIET_ZONE_MM - FIDUCIAL_SIZE_MM, QUIET_ZONE_MM),
+            "BL": (QUIET_ZONE_MM, PAGE_HEIGHT_MM - QUIET_ZONE_MM - FIDUCIAL_SIZE_MM),
+            "BR": (
+                PAGE_WIDTH_MM - QUIET_ZONE_MM - FIDUCIAL_SIZE_MM,
+                PAGE_HEIGHT_MM - QUIET_ZONE_MM - FIDUCIAL_SIZE_MM,
+            ),
+        }
+        for cid, (fx, fy) in fid_rects.items():
+            cv2.rectangle(img, mm_pt(fx, fy), mm_pt(fx + FIDUCIAL_SIZE_MM, fy + FIDUCIAL_SIZE_MM), (16, 16, 16), -1)
+            if cid == "TL":
+                off = (FIDUCIAL_SIZE_MM - TL_HOLE_SIZE_MM) / 2.0
+                cv2.rectangle(
+                    img,
+                    mm_pt(fx + off, fy + off),
+                    mm_pt(fx + off + TL_HOLE_SIZE_MM, fy + off + TL_HOLE_SIZE_MM),
+                    (248, 248, 248),
+                    -1,
+                )
+
+        col_first_x_mm = (38.0, 92.0, 146.0)
+        preguntas = []
+        expected: dict[int, list[str]] = {}
+        r_px = int(round(BUBBLE_RADIUS_MM * px_per_mm))
+        stroke_px = max(2, int(round(0.42 * px_per_mm)))
+
+        for num in range(1, 31):
+            col = (num - 1) // 10
+            row = (num - 1) % 10
+            cy_mm = 70.0 + row * 12.0
+            ans = ["A"] if num % 2 == 1 else ["B"]
+            expected[num] = ans
+            coords = {}
+            for idx, opt in enumerate(("A", "B")):
+                cx_mm = col_first_x_mm[col] + idx * BUBBLE_SPACING_MM
+                coords[opt] = _mm_to_norm(cx_mm, cy_mm)
+                cx, cy = mm_pt(cx_mm, cy_mm)
+                cv2.circle(img, (cx, cy), r_px, (34, 34, 34), stroke_px, cv2.LINE_AA)
+                cv2.putText(
+                    img,
+                    opt,
+                    (cx - int(round(0.32 * r_px)), cy + int(round(0.32 * r_px))),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.45,
+                    (102, 102, 102),
+                    1,
+                    cv2.LINE_AA,
+                )
+                if opt in ans:
+                    cv2.circle(img, (cx, cy), max(4, int(round(r_px * 0.85))), (75, 75, 75), -1, cv2.LINE_AA)
+
+            preguntas.append(
+                {
+                    "numero": num,
+                    "opciones_disponibles": ["A", "B"],
+                    "respuestas_correctas": ans,
+                    "coordenadas_normalizadas": coords,
+                }
+            )
+
+        manifest_3col = {
+            "metadatos": {"titulo": "Layout 3x10", "incluir_qr": False},
+            "canvas_normalizado": {"width": CANVAS_W, "height": CANVAS_H},
+            "radio_burbuja_px": self.manifest["radio_burbuja_px"],
+            "total_preguntas": 30,
+            "preguntas": preguntas,
+        }
+
+        res = read_sheet(img, manifest_3col)
+        self.assertTrue(res.valida, msg=f"Falló layout 3x10: {res.motivo} {res.detalle}")
+        self.assertEqual([r.numero for r in res.respuestas], list(range(1, 31)))
+        for r in res.respuestas:
+            self.assertEqual(r.respuesta_detectada, expected[r.numero])
+
+    def test_dynamic_geometry_derived_from_manifest(self) -> None:
+        from omr_engine.manifest import load_manifest
+
+        # 1) Sin bloque geometria -> respaldo Carta por defecto
+        man_default = load_manifest(
+            {
+                "canvas_normalizado": {"width": CANVAS_W, "height": CANVAS_H},
+                "radio_burbuja_px": 18.27,
+                "total_preguntas": 1,
+                "preguntas": [self.manifest["preguntas"][0]],
+            }
+        )
+        self.assertEqual(man_default["geometria_fiduciales"]["fuente"], "default_letter")
+        self.assertAlmostEqual(
+            man_default["geometria_fiduciales"]["expected_roi_aspect"],
+            183.9 / 247.4,
+            places=5,
+        )
+
+        # 2) Formato personalizado tipo A4 (210x297 mm, fiduciales 10x10 mm -> ROI 180x267 mm)
+        a4_w, a4_h, fid_s, q_zone = 210.0, 297.0, 10.0, 10.0
+        roi_x, roi_y = q_zone + fid_s / 2.0, q_zone + fid_s / 2.0
+        roi_w, roi_h = a4_w - 2 * roi_x, a4_h - 2 * roi_y  # 180 x 267
+        sx, sy = CANVAS_W / roi_w, CANVAS_H / roi_h
+
+        px_per_mm = 8.0
+        img = np.full(
+            (int(round(a4_h * px_per_mm)), int(round(a4_w * px_per_mm)), 3),
+            248,
+            dtype=np.uint8,
+        )
+
+        def a4_pt(x_mm: float, y_mm: float) -> tuple[int, int]:
+            return int(round(x_mm * px_per_mm)), int(round(y_mm * px_per_mm))
+
+        a4_fids = {
+            "TL": (q_zone, q_zone),
+            "TR": (a4_w - q_zone - fid_s, q_zone),
+            "BL": (q_zone, a4_h - q_zone - fid_s),
+            "BR": (a4_w - q_zone - fid_s, a4_h - q_zone - fid_s),
+        }
+        for cid, (fx, fy) in a4_fids.items():
+            cv2.rectangle(img, a4_pt(fx, fy), a4_pt(fx + fid_s, fy + fid_s), (16, 16, 16), -1)
+            if cid == "TL":
+                hole = 4.2
+                off = (fid_s - hole) / 2.0
+                cv2.rectangle(
+                    img,
+                    a4_pt(fx + off, fy + off),
+                    a4_pt(fx + off + hole, fy + off + hole),
+                    (248, 248, 248),
+                    -1,
+                )
+
+        preguntas = []
+        r_px = int(round(2.25 * px_per_mm))
+        for num in range(1, 6):
+            cy_mm = 70.0 + (num - 1) * 14.0
+            coords = {}
+            for idx, opt in enumerate(("A", "B", "C", "D")):
+                cx_mm = 45.0 + idx * 9.0
+                coords[opt] = [round((cx_mm - roi_x) * sx, 2), round((cy_mm - roi_y) * sy, 2)]
+                cx, cy = a4_pt(cx_mm, cy_mm)
+                cv2.circle(img, (cx, cy), r_px, (34, 34, 34), 3, cv2.LINE_AA)
+                cv2.putText(
+                    img,
+                    opt,
+                    (cx - int(round(0.32 * r_px)), cy + int(round(0.32 * r_px))),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.45,
+                    (102, 102, 102),
+                    1,
+                    cv2.LINE_AA,
+                )
+                if opt == "B":
+                    cv2.circle(img, (cx, cy), max(4, int(round(r_px * 0.85))), (70, 70, 70), -1, cv2.LINE_AA)
+            preguntas.append(
+                {
+                    "numero": num,
+                    "opciones_disponibles": ["A", "B", "C", "D"],
+                    "respuestas_correctas": ["B"],
+                    "coordenadas_normalizadas": coords,
+                }
+            )
+
+        manifest_a4 = {
+            "metadatos": {"titulo": "Hoja A4", "incluir_qr": False},
+            "canvas_normalizado": {"width": CANVAS_W, "height": CANVAS_H},
+            "radio_burbuja_px": round(2.25 * (sx + sy) / 2.0, 2),
+            "total_preguntas": 5,
+            "geometria": {
+                "roi_mm": {"x": roi_x, "y": roi_y, "width": roi_w, "height": roi_h},
+                "fiduciales_mm": {
+                    cid: {"rect_mm": {"x": fx, "y": fy, "width": fid_s, "height": fid_s}}
+                    for cid, (fx, fy) in a4_fids.items()
+                },
+            },
+            "preguntas": preguntas,
+        }
+        parsed_a4 = load_manifest(manifest_a4)
+        self.assertEqual(parsed_a4["geometria_fiduciales"]["fuente"], "manifest")
+        self.assertAlmostEqual(
+            parsed_a4["geometria_fiduciales"]["expected_roi_aspect"],
+            roi_w / roi_h,
+            places=5,
+        )
+        self.assertAlmostEqual(
+            parsed_a4["geometria_fiduciales"]["ideal_marker_to_quad_ratio"],
+            (fid_s * fid_s) / (roi_w * roi_h),
+            places=6,
+        )
+
+        res = read_sheet(img, manifest_a4)
+        self.assertTrue(res.valida, msg=f"Falló hoja A4 dinámica: {res.motivo} {res.detalle}")
+        for r in res.respuestas:
+            self.assertEqual(r.respuesta_detectada, ["B"])
 
     def test_cli_end_to_end_outputs(self) -> None:
         img = render_synthetic_sheet(

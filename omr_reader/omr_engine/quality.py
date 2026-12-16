@@ -92,25 +92,9 @@ def load_image(
     return img, None
 
 
-def assess_image_quality(
-    image: np.ndarray,
-    config: OMRConfig,
-) -> tuple[bool, Optional[str], Optional[str], dict[str, Any]]:
-    """Verifica resolución mínima y nitidez sobre bordes impresos (resistente a fondo blanco)."""
+def _compute_sharpness_metrics(image: np.ndarray) -> dict[str, float]:
+    """Calcula métricas de nitidez sobre escala normalizada (1200 px máximo)."""
     h, w = image.shape[:2]
-    diagnostics: dict[str, Any] = {
-        "width_px": int(w),
-        "height_px": int(h),
-    }
-
-    if min(h, w) < config.min_image_dim:
-        return (
-            False,
-            "resolucion_insuficiente",
-            f"La imagen ({w}x{h} px) es menor al mínimo requerido ({config.min_image_dim} px).",
-            diagnostics,
-        )
-
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     max_dim = max(h, w)
     if max_dim != 1200:
@@ -132,21 +116,44 @@ def assess_image_quality(
     laplacian_var = float(lap.var())
     peak_laplacian = float(np.percentile(np.abs(lap), 99.5))
 
-    edge_thresh = float(np.percentile(sobel_mag, 97.0))
-    if edge_thresh > 0.0:
-        edge_mask = sobel_mag >= edge_thresh
-        edge_laplacian_var = float(lap[edge_mask].var()) if np.any(edge_mask) else laplacian_var
+    edge_thresh = max(12.0, float(np.percentile(sobel_mag, 97.0)))
+    edge_mask = sobel_mag >= edge_thresh
+    if np.any(edge_mask):
+        edge_laplacian_var = float(lap[edge_mask].var())
     else:
-        edge_laplacian_var = 0.0
+        edge_laplacian_var = laplacian_var
 
-    diagnostics.update(
-        {
-            "laplacian_var": round(laplacian_var, 2),
-            "edge_laplacian_var": round(edge_laplacian_var, 2),
-            "peak_laplacian": round(peak_laplacian, 2),
-        }
-    )
+    return {
+        "laplacian_var": round(laplacian_var, 2),
+        "edge_laplacian_var": round(edge_laplacian_var, 2),
+        "peak_laplacian": round(peak_laplacian, 2),
+    }
 
+
+def assess_image_quality(
+    image: np.ndarray,
+    config: OMRConfig,
+) -> tuple[bool, Optional[str], Optional[str], dict[str, Any]]:
+    """Verifica resolución mínima y nitidez sobre bordes impresos (resistente a fondo blanco)."""
+    h, w = image.shape[:2]
+    diagnostics: dict[str, Any] = {
+        "width_px": int(w),
+        "height_px": int(h),
+    }
+
+    if min(h, w) < config.min_image_dim:
+        return (
+            False,
+            "resolucion_insuficiente",
+            f"La imagen ({w}x{h} px) es menor al mínimo requerido ({config.min_image_dim} px).",
+            diagnostics,
+        )
+
+    metrics = _compute_sharpness_metrics(image)
+    diagnostics.update(metrics)
+
+    edge_laplacian_var = metrics["edge_laplacian_var"]
+    peak_laplacian = metrics["peak_laplacian"]
     if (
         edge_laplacian_var < config.blur_edge_laplacian_threshold
         or peak_laplacian < config.blur_peak_laplacian_threshold
@@ -156,6 +163,38 @@ def assess_image_quality(
             "imagen_borrosa",
             (
                 f"Imagen demasiado borrosa (edge_laplacian_var={edge_laplacian_var:.1f}, "
+                f"peak_laplacian={peak_laplacian:.1f})."
+            ),
+            diagnostics,
+        )
+
+    return True, None, None, diagnostics
+
+
+def assess_roi_sharpness(
+    warped_bgr: np.ndarray,
+    config: OMRConfig,
+) -> tuple[bool, Optional[str], Optional[str], dict[str, Any]]:
+    """Evalúa nitidez directamente sobre el ROI aplanado (1500 x 2000) libre de fondo."""
+    h, w = warped_bgr.shape[:2]
+    diagnostics: dict[str, Any] = {
+        "width_px": int(w),
+        "height_px": int(h),
+    }
+    metrics = _compute_sharpness_metrics(warped_bgr)
+    diagnostics.update(metrics)
+
+    edge_laplacian_var = metrics["edge_laplacian_var"]
+    peak_laplacian = metrics["peak_laplacian"]
+    if (
+        edge_laplacian_var < config.roi_blur_edge_laplacian_threshold
+        or peak_laplacian < config.roi_blur_peak_laplacian_threshold
+    ):
+        return (
+            False,
+            "imagen_borrosa",
+            (
+                f"Hoja desenfocada en el ROI aplanado (edge_laplacian_var={edge_laplacian_var:.1f}, "
                 f"peak_laplacian={peak_laplacian:.1f})."
             ),
             diagnostics,

@@ -62,8 +62,14 @@ def render_debug_overlay(
 
     # 2) Dibujar cada pregunta evaluada, sus burbujas y lectura asignada
     radius_px = float(manifest["radio_burbuja_px"])
-    inner_r = max(3, int(round(radius_px * config.inner_radius_factor)))
-    outer_r = max(4, int(round(radius_px)))
+    xy_px = manifest.get("radio_burbuja_xy_px") or {}
+    rx_px = float(xy_px.get("rx", radius_px))
+    ry_px = float(xy_px.get("ry", radius_px))
+    inner_rx = max(3, int(round(rx_px * config.inner_radius_factor)))
+    inner_ry = max(3, int(round(ry_px * config.inner_radius_factor)))
+    outer_rx = max(4, int(round(rx_px)))
+    outer_ry = max(4, int(round(ry_px)))
+    outer_r = max(outer_rx, outer_ry)
 
     q_coords_map = {
         int(q["numero"]): q["coordenadas_normalizadas"] for q in manifest["preguntas"]
@@ -87,7 +93,7 @@ def render_debug_overlay(
             is_expected = opt in expected_set
 
             # Contorno nominal de burbuja
-            cv2.circle(overlay, (cx, cy), outer_r, (145, 145, 145), 1, cv2.LINE_AA)
+            cv2.ellipse(overlay, (cx, cy), (outer_rx, outer_ry), 0, 0, 360, (145, 145, 145), 1, cv2.LINE_AA)
 
             if is_marked:
                 if reading.estado == "incorrecta" and not is_expected:
@@ -96,13 +102,13 @@ def render_debug_overlay(
                     color = (0, 140, 255)  # Naranja: marca dudosa
                 else:
                     color = (0, 175, 0)  # Verde: marcada
-                cv2.circle(overlay, (cx, cy), inner_r, color, 2, cv2.LINE_AA)
+                cv2.ellipse(overlay, (cx, cy), (inner_rx, inner_ry), 0, 0, 360, color, 2, cv2.LINE_AA)
             else:
                 if is_expected:
                     # Amarillo/cian para mostrar clave esperada que no fue marcada
-                    cv2.circle(overlay, (cx, cy), inner_r, (0, 200, 230), 2, cv2.LINE_AA)
+                    cv2.ellipse(overlay, (cx, cy), (inner_rx, inner_ry), 0, 0, 360, (0, 200, 230), 2, cv2.LINE_AA)
                 else:
-                    cv2.circle(overlay, (cx, cy), inner_r, (190, 130, 70), 1, cv2.LINE_AA)
+                    cv2.ellipse(overlay, (cx, cy), (inner_rx, inner_ry), 0, 0, 360, (190, 130, 70), 1, cv2.LINE_AA)
 
             score_val = reading.puntajes_burbujas.get(opt, 0.0)
             score_txt = f"{score_val:.2f}".lstrip("0")

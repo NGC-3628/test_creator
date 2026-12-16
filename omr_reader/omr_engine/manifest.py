@@ -40,6 +40,59 @@ def _normalize_option_list(raw: Any) -> list[str]:
     return sorted(normalized)
 
 
+DEFAULT_ROI_WIDTH_MM = 183.9
+DEFAULT_ROI_HEIGHT_MM = 247.4
+DEFAULT_FIDUCIAL_AREA_MM2 = 12.0 * 12.0
+
+
+def _extract_fiducial_geometry(geometria: dict[str, Any]) -> dict[str, Any]:
+    """Deriva aspecto del ROI y razón área fiducial/ROI desde `manifest['geometria']` con respaldo Carta."""
+    roi_w = DEFAULT_ROI_WIDTH_MM
+    roi_h = DEFAULT_ROI_HEIGHT_MM
+    fuente = "default_letter"
+
+    roi_mm = geometria.get("roi_mm")
+    if isinstance(roi_mm, dict):
+        try:
+            w_val = float(roi_mm["width"])
+            h_val = float(roi_mm["height"])
+            if w_val > 0.0 and h_val > 0.0:
+                roi_w = w_val
+                roi_h = h_val
+                fuente = "manifest"
+        except (KeyError, TypeError, ValueError):
+            pass
+
+    fid_areas: list[float] = []
+    fid_mm = geometria.get("fiduciales_mm")
+    if isinstance(fid_mm, dict):
+        for spec in fid_mm.values():
+            if not isinstance(spec, dict):
+                continue
+            rect = spec.get("rect_mm")
+            if isinstance(rect, dict):
+                try:
+                    fw = float(rect["width"])
+                    fh = float(rect["height"])
+                    if fw > 0.0 and fh > 0.0:
+                        fid_areas.append(fw * fh)
+                except (KeyError, TypeError, ValueError):
+                    pass
+
+    if fid_areas:
+        mean_fid_area = sum(fid_areas) / float(len(fid_areas))
+        fuente = "manifest"
+    else:
+        mean_fid_area = DEFAULT_FIDUCIAL_AREA_MM2
+
+    roi_area = roi_w * roi_h
+    return {
+        "expected_roi_aspect": round(roi_w / roi_h, 6),
+        "ideal_marker_to_quad_ratio": round(mean_fid_area / roi_area, 6),
+        "fuente": fuente,
+    }
+
+
 def load_manifest(manifest_or_path: Union[dict[str, Any], str, Path]) -> dict[str, Any]:
     """Valida y normaliza el contrato de `layout_manifest.json` sin requerir QR."""
     raw = _load_json_source(manifest_or_path, "manifest")
@@ -122,6 +175,7 @@ def load_manifest(manifest_or_path: Union[dict[str, Any], str, Path]) -> dict[st
         "radio_burbuja_xy_px": {"rx": rx_px, "ry": ry_px},
         "total_preguntas": int(raw.get("total_preguntas", len(validated_questions))),
         "geometria": dict(geometria),
+        "geometria_fiduciales": _extract_fiducial_geometry(geometria),
         "preguntas": validated_questions,
     }
 

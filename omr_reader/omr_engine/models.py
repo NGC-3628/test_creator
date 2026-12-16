@@ -16,21 +16,22 @@ class OMRConfig:
     min_image_dim: int = 400
     blur_edge_laplacian_threshold: float = 180.0
     blur_peak_laplacian_threshold: float = 45.0
+    roi_blur_edge_laplacian_threshold: float = 200.0
+    roi_blur_peak_laplacian_threshold: float = 35.0
 
-    # Detección de fiduciales y geometría del ROI (183.9 x 247.4 mm -> aspecto ~0.7433)
+    # Detección de fiduciales y geometría del ROI (respaldo Carta: 183.9 x 247.4 mm, fiducial 12 x 12 mm)
     min_quad_area_ratio: float = 0.12
     border_margin_px: int = 2
     hollow_min_score: float = 0.35
     solid_max_score: float = 0.25
     hollow_margin_min: float = 0.20
     expected_roi_aspect: float = 183.9 / 247.4
+    expected_marker_to_quad_ratio: float = (12.0 * 12.0) / (183.9 * 247.4)
     aspect_min: float = 0.52
     aspect_max: float = 0.94
 
     # Muestreo y umbrales de relleno para lápiz HB / 2B bajo luz artificial y sombras
     inner_radius_factor: float = 0.68
-    paper_ring_inner_factor: float = 1.20
-    paper_ring_outer_factor: float = 1.45
     pixel_darkness_threshold: float = 0.15
     score_mean_weight: float = 0.55
     score_ratio_weight: float = 0.45
@@ -46,6 +47,10 @@ class OMRConfig:
     align_search_dx_px: int = 14
     align_search_dy_px: int = 18
     align_min_response: float = 0.04
+    align_origin_penalty: float = 0.00006
+    align_smoothness_penalty: float = 0.00020
+    align_min_improvement: float = 0.003
+    align_decay_on_weak_signal: float = 0.70
 
     # Validación post-warp de alineación de cuadrícula
     enable_grid_validation: bool = True

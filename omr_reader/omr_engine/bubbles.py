@@ -25,20 +25,21 @@ def _sample_bubble(
     paper_map: np.ndarray,
     cx: float,
     cy: float,
-    radius_px: float,
+    rx_px: float,
+    ry_px: float,
     config: OMRConfig,
 ) -> tuple[float, dict[str, float]]:
-    """Mide oscuridad media, proporción rellena y referencia local de papel para una burbuja."""
+    """Mide oscuridad media, proporción rellena y referencia local de papel dentro de la elipse."""
     h, w = gray_f.shape
-    r_inner = max(3.0, radius_px * config.inner_radius_factor)
-    r_ring_in = radius_px * config.paper_ring_inner_factor
-    r_ring_out = radius_px * config.paper_ring_outer_factor
+    rx_inner = max(3.0, rx_px * config.inner_radius_factor)
+    ry_inner = max(3.0, ry_px * config.inner_radius_factor)
 
-    pad = int(math.ceil(r_ring_out)) + 2
-    x0 = max(0, int(round(cx)) - pad)
-    y0 = max(0, int(round(cy)) - pad)
-    x1 = min(w, int(round(cx)) + pad + 1)
-    y1 = min(h, int(round(cy)) + pad + 1)
+    pad_x = int(math.ceil(rx_inner)) + 2
+    pad_y = int(math.ceil(ry_inner)) + 2
+    x0 = max(0, int(round(cx)) - pad_x)
+    y0 = max(0, int(round(cy)) - pad_y)
+    x1 = min(w, int(round(cx)) + pad_x + 1)
+    y1 = min(h, int(round(cy)) + pad_y + 1)
 
     if x1 <= x0 or y1 <= y0:
         return 0.0, {"mean_darkness": 0.0, "filled_ratio": 0.0, "local_paper": 255.0}
@@ -46,21 +47,17 @@ def _sample_bubble(
     patch = gray_f[y0:y1, x0:x1]
     paper_patch = paper_map[y0:y1, x0:x1]
     yy, xx = np.ogrid[y0:y1, x0:x1]
-    dist2 = (xx.astype(np.float32) - cx) ** 2 + (yy.astype(np.float32) - cy) ** 2
-
-    inner_mask = dist2 <= (r_inner * r_inner)
-    ring_mask = (dist2 >= (r_ring_in * r_ring_in)) & (dist2 <= (r_ring_out * r_ring_out))
+    norm_dist2 = ((xx.astype(np.float32) - cx) / rx_inner) ** 2 + (
+        (yy.astype(np.float32) - cy) / ry_inner
+    ) ** 2
+    inner_mask = norm_dist2 <= 1.0
 
     if not np.any(inner_mask):
         return 0.0, {"mean_darkness": 0.0, "filled_ratio": 0.0, "local_paper": 255.0}
 
     inner_vals = patch[inner_mask]
     inner_paper = paper_patch[inner_mask]
-    if np.any(ring_mask):
-        ring_median = float(np.median(patch[ring_mask]))
-        local_paper_scalar = 0.5 * ring_median + 0.5 * float(np.median(inner_paper))
-    else:
-        local_paper_scalar = float(np.median(inner_paper))
+    local_paper_scalar = float(np.median(inner_paper))
 
     denom = np.maximum(inner_paper, 30.0)
     rel_dark = np.clip((inner_paper - inner_vals) / denom, 0.0, 1.0)
@@ -109,14 +106,59 @@ def _build_ring_response_map(
     return cv2.resize(resp_half, (w, h), interpolation=cv2.INTER_LINEAR)
 
 
+def _group_questions_by_columns(
+    preguntas: list[dict[str, Any]],
+    canvas_width: int,
+    radius_px: float,
+) -> list[tuple[int, dict[str, Any]]]:
+    """Agrupa preguntas en columnas reales por coordenada X y las ordena verticalmente por Y."""
+    if not preguntas:
+        return []
+
+    items: list[tuple[float, float, int, dict[str, Any]]] = []
+    for q in preguntas:
+        coords: dict[str, tuple[float, float]] = q["coordenadas_normalizadas"]
+        xs = [float(pt[0]) for pt in coords.values()]
+        ys = [float(pt[1]) for pt in coords.values()]
+        x_anchor = min(xs)
+        y_anchor = sum(ys) / float(len(ys))
+        items.append((x_anchor, y_anchor, int(q["numero"]), q))
+
+    items.sort(key=lambda t: (t[0], t[1], t[2]))
+    col_gap_thresh = max(4.0 * radius_px, 0.10 * float(canvas_width))
+
+    columns: list[list[tuple[float, float, int, dict[str, Any]]]] = []
+    cur_col: list[tuple[float, float, int, dict[str, Any]]] = []
+    cur_anchor_x: Optional[float] = None
+
+    for item in items:
+        x_anchor = item[0]
+        if cur_anchor_x is None or abs(x_anchor - cur_anchor_x) <= col_gap_thresh:
+            cur_col.append(item)
+            cur_anchor_x = sum(x[0] for x in cur_col) / float(len(cur_col))
+        else:
+            columns.append(cur_col)
+            cur_col = [item]
+            cur_anchor_x = x_anchor
+    if cur_col:
+        columns.append(cur_col)
+
+    ordered: list[tuple[int, dict[str, Any]]] = []
+    for col_idx, col_items in enumerate(columns):
+        col_items.sort(key=lambda t: (t[1], t[2]))
+        for _, _, _, q in col_items:
+            ordered.append((col_idx, q))
+    return ordered
+
+
 def _find_row_offset(
     resp_map: np.ndarray,
     coords: dict[str, tuple[float, float]],
     opciones: list[str],
     prev_offset: tuple[float, float],
     config: OMRConfig,
-) -> tuple[float, float, float]:
-    """Busca el desplazamiento local (dx, dy) y retorna también la respuesta de anillo."""
+) -> tuple[float, float, float, bool]:
+    """Busca el desplazamiento local (dx, dy) suave y retorna también señal de anillo."""
     h, w = resp_map.shape
     max_dx = int(config.align_search_dx_px)
     max_dy = int(config.align_search_dy_px)
@@ -137,7 +179,7 @@ def _find_row_offset(
         valid_opts += 1
 
     if valid_opts == 0:
-        return 0.0, 0.0, 0.0
+        return 0.0, 0.0, 0.0, False
 
     mean_resp = acc / float(valid_opts)
     dy_vals = np.arange(-max_dy, max_dy + 1, dtype=np.float32)[:, None]
@@ -145,8 +187,8 @@ def _find_row_offset(
     prev_dx, prev_dy = float(prev_offset[0]), float(prev_offset[1])
 
     penalty = (
-        0.00018 * (dx_vals * dx_vals + dy_vals * dy_vals)
-        + 0.00025 * ((dx_vals - prev_dx) ** 2 + (dy_vals - prev_dy) ** 2)
+        config.align_origin_penalty * (dx_vals * dx_vals + dy_vals * dy_vals)
+        + config.align_smoothness_penalty * ((dx_vals - prev_dx) ** 2 + (dy_vals - prev_dy) ** 2)
     )
     objective = mean_resp - penalty
     best_iy, best_ix = np.unravel_index(int(np.argmax(objective)), objective.shape)
@@ -155,9 +197,23 @@ def _find_row_offset(
 
     raw_best = float(mean_resp[best_iy, best_ix])
     raw_zero = float(mean_resp[max_dy, max_dx])
-    if raw_best >= config.align_min_response and (raw_best - raw_zero) >= 0.005:
-        return best_dx, best_dy, raw_best
-    return 0.0, 0.0, raw_zero
+    has_prior = (abs(prev_dx) + abs(prev_dy)) > 1e-3
+    accepted = raw_best >= config.align_min_response and (
+        (raw_best - raw_zero) >= config.align_min_improvement
+        or (has_prior and raw_best >= config.grid_min_ring_response)
+    )
+    if accepted:
+        return best_dx, best_dy, raw_best, True
+
+    if has_prior:
+        damped_dx = float(round(prev_dx * config.align_decay_on_weak_signal))
+        damped_dy = float(round(prev_dy * config.align_decay_on_weak_signal))
+        damped_dx = float(np.clip(damped_dx, -max_dx, max_dx))
+        damped_dy = float(np.clip(damped_dy, -max_dy, max_dy))
+        raw_damped = float(mean_resp[int(damped_dy) + max_dy, int(damped_dx) + max_dx])
+        return damped_dx, damped_dy, raw_damped, False
+
+    return 0.0, 0.0, raw_zero, False
 
 
 def _measure_row_ring_at_zero(
@@ -307,6 +363,10 @@ def read_bubbles_and_grade(
     gray = cv2.cvtColor(warped_bgr, cv2.COLOR_BGR2GRAY)
     gray_f = gray.astype(np.float32)
     radius_px = float(manifest["radio_burbuja_px"])
+    xy_px = manifest.get("radio_burbuja_xy_px") or {}
+    rx_px = float(xy_px.get("rx", radius_px))
+    ry_px = float(xy_px.get("ry", radius_px))
+
     paper_map = _estimate_sheet_paper_map(gray, radius_px)
     need_ring_map = config.enable_row_alignment or config.enable_grid_validation
     ring_map = (
@@ -315,26 +375,38 @@ def read_bubbles_and_grade(
         else None
     )
 
-    preguntas = sorted(manifest["preguntas"], key=lambda item: int(item["numero"]))
+    preguntas = manifest["preguntas"]
+    grouped_questions = _group_questions_by_columns(
+        preguntas, warped_bgr.shape[1], radius_px
+    )
     raw_rows: list[
         tuple[dict[str, Any], dict[str, float], dict[str, dict[str, float]], list[float]]
     ] = []
     all_scores: list[float] = []
     row_ring_responses: list[float] = []
-    offsets_by_col: dict[int, list[tuple[float, float]]] = {0: [], 1: []}
-    prev_offset_by_col: dict[int, tuple[float, float]] = {0: (0.0, 0.0), 1: (0.0, 0.0)}
+    offsets_by_col: dict[int, list[tuple[float, float]]] = {}
+    prev_offset_by_col: dict[int, tuple[float, float]] = {}
 
-    for q in preguntas:
-        numero = int(q["numero"])
-        col_idx = 0 if numero <= 30 else 1
+    for col_idx, q in grouped_questions:
+        offsets_by_col.setdefault(col_idx, [])
+        prev_offset = prev_offset_by_col.get(col_idx, (0.0, 0.0))
         opciones: list[str] = q["opciones_disponibles"]
         coords: dict[str, tuple[float, float]] = q["coordenadas_normalizadas"]
 
         if ring_map is not None and config.enable_row_alignment:
-            dx, dy, ring_resp = _find_row_offset(
-                ring_map, coords, opciones, prev_offset_by_col[col_idx], config
+            dx, dy, ring_resp, accepted = _find_row_offset(
+                ring_map, coords, opciones, prev_offset, config
             )
-            prev_offset_by_col[col_idx] = (dx, dy)
+            if accepted:
+                prev_offset_by_col[col_idx] = (
+                    0.8 * dx + 0.2 * prev_offset[0],
+                    0.8 * dy + 0.2 * prev_offset[1],
+                )
+            else:
+                prev_offset_by_col[col_idx] = (
+                    prev_offset[0] * config.align_decay_on_weak_signal,
+                    prev_offset[1] * config.align_decay_on_weak_signal,
+                )
         elif ring_map is not None:
             dx, dy = 0.0, 0.0
             ring_resp = _measure_row_ring_at_zero(ring_map, coords, opciones)
@@ -351,7 +423,7 @@ def read_bubbles_and_grade(
         for opt in opciones:
             cx, cy = coords[opt]
             score, details = _sample_bubble(
-                gray_f, paper_map, cx + dx, cy + dy, radius_px, config
+                gray_f, paper_map, cx + dx, cy + dy, rx_px, ry_px, config
             )
             row_scores[opt] = score
             row_details[opt] = details
@@ -425,6 +497,8 @@ def read_bubbles_and_grade(
                 offset_px=row_offset,
             )
         )
+
+    readings.sort(key=lambda item: item.numero)
 
     calificacion: Optional[GradingSummary] = None
     if clave_fuente is not None and preguntas_con_clave > 0:

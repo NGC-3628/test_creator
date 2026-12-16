@@ -12,8 +12,50 @@ import numpy as np
 
 from .models import FiducialCornerInfo, FiducialDetectionResult, OMRConfig
 
-# Razón ideal del área de un fiducial (12x12 mm) respecto al ROI (183.9x247.4 mm)
+# Respaldo Carta US Letter: área fiducial (12x12 mm) / área ROI (183.9x247.4 mm)
 IDEAL_MARKER_TO_QUAD_RATIO = (12.0 * 12.0) / (183.9 * 247.4)  # ~0.003165
+
+
+def _resolve_geometry_targets(
+    config: OMRConfig,
+    expected_roi_aspect: Optional[float],
+    ideal_marker_to_quad_ratio: Optional[float],
+) -> tuple[float, float, float, float, float, float, float, float, float]:
+    """Calcula aspecto objetivo, tolerancias y razón fiducial/ROI desde el manifest o respaldo Carta."""
+    target_aspect = (
+        float(expected_roi_aspect)
+        if expected_roi_aspect is not None and expected_roi_aspect > 0.0
+        else float(config.expected_roi_aspect)
+    )
+    quad_aspect_target = min(target_aspect, 1.0 / target_aspect)
+
+    if abs(target_aspect - config.expected_roi_aspect) < 1e-4:
+        oriented_min, oriented_max = config.aspect_min, config.aspect_max
+        quad_min, quad_max = config.aspect_min, config.aspect_max
+    else:
+        oriented_min = max(0.25, target_aspect * 0.70)
+        oriented_max = min(1.80, target_aspect * 1.26)
+        quad_min = max(0.25, quad_aspect_target * 0.70)
+        quad_max = min(0.98, quad_aspect_target * 1.26)
+
+    target_ratio = (
+        float(ideal_marker_to_quad_ratio)
+        if ideal_marker_to_quad_ratio is not None and ideal_marker_to_quad_ratio > 0.0
+        else float(config.expected_marker_to_quad_ratio)
+    )
+    ratio_min = target_ratio * 0.315
+    ratio_max = target_ratio * 2.70
+    return (
+        target_aspect,
+        quad_aspect_target,
+        oriented_min,
+        oriented_max,
+        quad_min,
+        quad_max,
+        target_ratio,
+        ratio_min,
+        ratio_max,
+    )
 
 
 @dataclass
@@ -182,8 +224,22 @@ def _score_quartet(
     quartet: tuple[_Candidate, _Candidate, _Candidate, _Candidate],
     img_area: float,
     config: OMRConfig,
+    expected_roi_aspect: Optional[float] = None,
+    ideal_marker_to_quad_ratio: Optional[float] = None,
 ) -> Optional[tuple[float, list[_Candidate]]]:
     """Evalúa si 4 candidatos forman un rectángulo proyectivo consistente con el ROI de la hoja."""
+    (
+        _,
+        quad_aspect_target,
+        _,
+        _,
+        quad_min,
+        quad_max,
+        target_ratio,
+        ratio_min,
+        ratio_max,
+    ) = _resolve_geometry_targets(config, expected_roi_aspect, ideal_marker_to_quad_ratio)
+
     centers = np.array([c.center for c in quartet], dtype=np.float32)
     centroid = np.mean(centers, axis=0)
     angles = np.arctan2(centers[:, 1] - centroid[1], centers[:, 0] - centroid[0])
@@ -204,7 +260,7 @@ def _score_quartet(
 
     mean_marker_area = float(np.mean(areas))
     marker_to_quad = mean_marker_area / max(quad_area, 1.0)
-    if not (0.0010 <= marker_to_quad <= 0.0085):
+    if not (ratio_min <= marker_to_quad <= ratio_max):
         return None
 
     e0 = float(np.linalg.norm(pts[1] - pts[0]))
@@ -222,12 +278,12 @@ def _score_quartet(
     avg_pair_a = 0.5 * (e0 + e2)
     avg_pair_b = 0.5 * (e1 + e3)
     quad_aspect = min(avg_pair_a, avg_pair_b) / max(avg_pair_a, avg_pair_b)
-    if not (config.aspect_min <= quad_aspect <= config.aspect_max):
+    if not (quad_min <= quad_aspect <= quad_max):
         return None
 
     area_spread = (max(areas) / max(min(areas), 1.0)) - 1.0
-    ratio_err = abs(math.log(max(marker_to_quad, 1e-6) / IDEAL_MARKER_TO_QUAD_RATIO))
-    aspect_err = abs(quad_aspect - config.expected_roi_aspect)
+    ratio_err = abs(math.log(max(marker_to_quad, 1e-6) / target_ratio))
+    aspect_err = abs(quad_aspect - quad_aspect_target)
     mean_sq = float(np.mean([c.squareness for c in ordered_cands]))
     mean_contrast = float(np.mean([min(c.contrast, 180.0) / 180.0 for c in ordered_cands]))
 
@@ -360,6 +416,7 @@ def _validate_quartet_orientation(
     ordered_quartet: list[_Candidate],
     hollow_scores: list[float],
     config: OMRConfig,
+    expected_roi_aspect: Optional[float] = None,
 ) -> tuple[
     bool,
     Optional[str],
@@ -403,6 +460,10 @@ def _validate_quartet_orientation(
     rotated = ordered_quartet[best_idx:] + ordered_quartet[:best_idx]
     rotated_scores = hollow_scores[best_idx:] + hollow_scores[:best_idx]
 
+    _, _, oriented_min, oriented_max, _, _, _, _, _ = _resolve_geometry_targets(
+        config, expected_roi_aspect, None
+    )
+
     pts = np.array([c.center for c in rotated], dtype=np.float32)
     avg_w = 0.5 * (
         float(np.linalg.norm(pts[1] - pts[0])) + float(np.linalg.norm(pts[2] - pts[3]))
@@ -411,13 +472,13 @@ def _validate_quartet_orientation(
         float(np.linalg.norm(pts[3] - pts[0])) + float(np.linalg.norm(pts[2] - pts[1]))
     )
     oriented_aspect = avg_w / max(avg_h, 1.0)
-    if not (config.aspect_min <= oriented_aspect <= config.aspect_max):
+    if not (oriented_min <= oriented_aspect <= oriented_max):
         return (
             False,
             "orientacion_ambigua",
             (
                 f"Relación de aspecto tras asignar TL ({oriented_aspect:.2f}) "
-                "incompatible con hoja Carta vertical."
+                "incompatible con el formato esperado de la hoja."
             ),
             None,
             None,
@@ -471,6 +532,8 @@ def _find_best_valid_quartet(
     gray: np.ndarray,
     img_area: float,
     config: OMRConfig,
+    expected_roi_aspect: Optional[float] = None,
+    ideal_marker_to_quad_ratio: Optional[float] = None,
 ) -> tuple[
     Optional[list[_Candidate]],
     Optional[list[float]],
@@ -500,13 +563,22 @@ def _find_best_valid_quartet(
                 areas = (tl_cand.area, s1.area, s2.area, s3.area)
                 if max(areas) / max(min(areas), 1.0) > 2.6:
                     continue
-                res = _score_quartet((tl_cand, s1, s2, s3), img_area, config)
+                res = _score_quartet(
+                    (tl_cand, s1, s2, s3),
+                    img_area,
+                    config,
+                    expected_roi_aspect=expected_roi_aspect,
+                    ideal_marker_to_quad_ratio=ideal_marker_to_quad_ratio,
+                )
                 if res is None:
                     continue
                 score, ordered = res
                 h_scores = [id_to_hollow[id(c)] for c in ordered]
                 ok, _, _, rotated, rotated_scores = _validate_quartet_orientation(
-                    ordered, h_scores, config
+                    ordered,
+                    h_scores,
+                    config,
+                    expected_roi_aspect=expected_roi_aspect,
                 )
                 if ok and rotated is not None and rotated_scores is not None:
                     if score > best_valid_score:
@@ -524,13 +596,22 @@ def _find_best_valid_quartet(
         areas = (combo[0].area, combo[1].area, combo[2].area, combo[3].area)
         if max(areas) / max(min(areas), 1.0) > 2.6:
             continue
-        res = _score_quartet(combo, img_area, config)
+        res = _score_quartet(
+            combo,
+            img_area,
+            config,
+            expected_roi_aspect=expected_roi_aspect,
+            ideal_marker_to_quad_ratio=ideal_marker_to_quad_ratio,
+        )
         if res is None:
             continue
         score, ordered = res
         h_scores = [id_to_hollow[id(c)] for c in ordered]
         ok, motivo, detalle, rotated, rotated_scores = _validate_quartet_orientation(
-            ordered, h_scores, config
+            ordered,
+            h_scores,
+            config,
+            expected_roi_aspect=expected_roi_aspect,
         )
         if ok and rotated is not None and rotated_scores is not None:
             if score > best_valid_score:
@@ -614,6 +695,8 @@ def detect_and_warp(
     canvas_width: int,
     canvas_height: int,
     config: OMRConfig,
+    expected_roi_aspect: Optional[float] = None,
+    ideal_marker_to_quad_ratio: Optional[float] = None,
 ) -> FiducialDetectionResult:
     """Detecta los 4 marcadores de esquina, resuelve orientación por hueco TL y aplana el ROI."""
     h, w = image.shape[:2]
@@ -638,7 +721,12 @@ def detect_and_warp(
             ]
 
         cand_rotated, cand_scores, failure = _find_best_valid_quartet(
-            candidates, gray, img_area, config
+            candidates,
+            gray,
+            img_area,
+            config,
+            expected_roi_aspect=expected_roi_aspect,
+            ideal_marker_to_quad_ratio=ideal_marker_to_quad_ratio,
         )
         if cand_rotated is not None and cand_scores is not None:
             rotated = cand_rotated

@@ -13,7 +13,7 @@ from .debug_overlay import render_debug_overlay, render_failure_overlay
 from .fiducials import detect_and_warp
 from .manifest import load_answer_key, load_manifest
 from .models import OMRConfig, SheetReadResult
-from .quality import assess_image_quality, load_image
+from .quality import assess_image_quality, assess_roi_sharpness, load_image
 
 
 def read_sheet(
@@ -74,7 +74,15 @@ def read_sheet(
             invalid_res.debug_image = render_failure_overlay(img, invalid_res, [])
         return invalid_res
 
-    fid_res = detect_and_warp(img, canvas_w, canvas_h, cfg)
+    geom_fid = manifest_data.get("geometria_fiduciales", {})
+    fid_res = detect_and_warp(
+        img,
+        canvas_w,
+        canvas_h,
+        cfg,
+        expected_roi_aspect=geom_fid.get("expected_roi_aspect"),
+        ideal_marker_to_quad_ratio=geom_fid.get("ideal_marker_to_quad_ratio"),
+    )
     if not fid_res.ok or fid_res.warped_image is None:
         invalid_res = SheetReadResult(
             valida=False,
@@ -90,6 +98,31 @@ def read_sheet(
             )
         return invalid_res
 
+    fiduciales_dict = {
+        cid: info.to_dict() for cid, info in fid_res.corners.items()
+    }
+
+    ok_roi, roi_motivo, roi_detalle, roi_diag = assess_roi_sharpness(
+        fid_res.warped_image, cfg
+    )
+    base_meta["calidad_roi"] = roi_diag
+    if not ok_roi:
+        invalid_res = SheetReadResult(
+            valida=False,
+            motivo=roi_motivo or "imagen_borrosa",
+            detalle=roi_detalle,
+            metadatos=base_meta,
+            fiduciales=fiduciales_dict,
+            total_preguntas=total_preguntas,
+            respuestas=[],
+            calificacion=None,
+        )
+        if return_debug_image:
+            invalid_res.debug_image = render_failure_overlay(
+                fid_res.warped_image, invalid_res, []
+            )
+        return invalid_res
+
     readings, calificacion, empty_baseline, grid_validation = read_bubbles_and_grade(
         fid_res.warped_image, manifest_data, parsed_key, cfg
     )
@@ -99,10 +132,6 @@ def read_sheet(
     base_meta["orientacion_cuadrante_grados"] = fid_res.orientation_quadrant_deg
     base_meta["linea_base_vacia"] = empty_baseline
     base_meta["validacion_cuadricula"] = grid_diag
-
-    fiduciales_dict = {
-        cid: info.to_dict() for cid, info in fid_res.corners.items()
-    }
 
     if not grid_ok:
         invalid_res = SheetReadResult(
